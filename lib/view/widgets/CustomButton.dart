@@ -6,11 +6,11 @@ class CustomButton extends StatelessWidget {
   final Color backgroundColor;
 
   const CustomButton({
-    Key? key,
+    super.key,
     required this.text,
     required this.onPressed,
     this.backgroundColor = const Color(0xFFF7871B),
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

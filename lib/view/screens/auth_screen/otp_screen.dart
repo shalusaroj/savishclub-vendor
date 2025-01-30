@@ -1,195 +1,315 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:get/get.dart';
-
-import '../../../core/provider/otp_provider.dart';
-import 'login_screen.dart';
-// Import OtpProvider
+import 'package:get/get_utils/get_utils.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class OtpScreen extends StatefulWidget {
-  final String email;
-
-  const OtpScreen({
-    Key? key,
-    required this.email,
-  }) : super(key: key);
+  const OtpScreen({Key? key}) : super(key: key);
 
   @override
   State<OtpScreen> createState() => _OtpScreenState();
 }
 
 class _OtpScreenState extends State<OtpScreen> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final TextEditingController _otpController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  bool _obscurePassword = true;
+  String email = "";
+
   @override
   void initState() {
     super.initState();
-    // Start the timer when the screen is loaded
-    Provider.of<OtpProvider>(context, listen: false).startTimer();
+    _loadEmailFromSharedPreferences();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<OtpProvider>(
-      builder: (context, otpProvider, child) {
-        return Scaffold(
-          backgroundColor: const Color(0xFFF7871B),
-          body: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 80),
-              Text(
-                'verify'.tr,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 25,
-                  fontWeight: FontWeight.w600,
-                  fontFamily: 'Poppins',
-                ),
-              ),
-              const SizedBox(height: 240),
-              Text(
-                'verify1'.tr,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  fontFamily: 'Poppins',
-                ),
-              ),
-              const SizedBox(height: 25),
-              Center(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(6, (i) {
-                    return Container(
-                      width: 50.0,
-                      height: 50.0,
-                      margin: const EdgeInsets.symmetric(horizontal: 8.0),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.orange, width: 2),
-                      ),
-                      child: TextField(
-                        controller: otpProvider.otpControllers[i],
-                        focusNode: otpProvider.focusNodes[i],
-                        maxLength: 1,
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 18.0, color: Colors.black),
-                        decoration: const InputDecoration(
-                          counterText: '',
-                          border: InputBorder.none,
-                        ),
-                        onChanged: (value) {
-                          if (value.isNotEmpty && i < 5) {
-                            FocusScope.of(context).nextFocus();
-                          } else if (value.isEmpty && i > 0) {
-                            FocusScope.of(context).previousFocus();
-                          }
-
-                          if (i == 5 && _isOtpFilled(otpProvider)) {
-                            final otp = otpProvider.otpControllers
-                                .map((controller) => controller.text)
-                                .join();
-                            _verifyOtp(otpProvider, otp);
-                          }
-                        },
-                      ),
-                    );
-                  }),
-                ),
-              ),
-              const SizedBox(height: 15),
-              TextButton(
-                onPressed: otpProvider.timerCountdown > 0
-                    ? null
-                    : () {
-                  otpProvider.startTimer();
-                  // Resend OTP logic here
-                },
-                child: Text(
-                  otpProvider.timerCountdown > 0
-                      ? "verify2 ${otpProvider.timerCountdown} seconds".tr
-                      : "verify3".tr,
-                  style: TextStyle(
-                    color: Colors.white,
-                    decoration: otpProvider.timerCountdown > 0
-                        ? TextDecoration.none
-                        : TextDecoration.underline,
-                    decorationColor: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  bool _isOtpFilled(OtpProvider otpProvider) {
-    return otpProvider.otpControllers.every((controller) => controller.text.isNotEmpty);
-  }
-
-  Future<void> _verifyOtp(OtpProvider otpProvider, String otp) async {
-    final result = await otpProvider.verifyOtp(widget.email, otp);
-
-    if (result == 'success') {
-      _showSuccessDialog();
-    } else {
-      _showErrorDialog(result);
+  // Load email from SharedPreferences
+  Future<void> _loadEmailFromSharedPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    String? savedEmail = prefs.getString('email');
+    if (savedEmail != null) {
+      setState(() {
+        _emailController.text = savedEmail;  // Set the email in the text controller
+      });
     }
-  }
-
-  void _showSuccessDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text("Success"),
-          content: const Text(
-            "OTP verified successfully.",
-            style: TextStyle(color: Colors.green),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Get.offAll(() => AuthLoginScreen()); // Navigate to login screen
-              },
-              child: const Text("OK"),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _showErrorDialog(String message) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text("Error"),
-          content: Text(message, style: const TextStyle(color: Colors.red)),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context); // Close the error dialog
-              },
-              child: const Text("OK"),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   @override
   void dispose() {
-    Provider.of<OtpProvider>(context, listen: false).disposeTimer();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _otpController.dispose();
     super.dispose();
+  }
+
+  Future<void> _verifyOtp() async {
+    if (_formKey.currentState!.validate()) {
+      final String apiUrl = "https://www.savieshclub.com/restapi/vendor/verifyotp.php";
+
+      // Prepare the request body
+      final Map<String, dynamic> requestBody = {
+        "email": _emailController.text.trim(),
+        "otp": _otpController.text.trim(),
+        "password": _passwordController.text.trim(),
+      };
+
+      try {
+        final response = await http.post(
+          Uri.parse(apiUrl),
+          headers: {"Content-Type": "application/json"},
+          body: json.encode(requestBody),
+        );
+
+        // Print the response body for debugging
+        print('Response Body: ${response.body}');
+
+        // Handle the response
+        if (response.statusCode == 200) {
+          final responseData = json.decode(response.body);
+
+          if (responseData['status'] == 'success') {
+            // Show success message in SnackBar
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(responseData['message'] ?? 'Verification successful')),
+            );
+
+            // Save email and password in SharedPreferences
+            SharedPreferences prefs = await SharedPreferences.getInstance();
+            prefs.setString('email', _emailController.text.trim());
+            prefs.setString('password', _passwordController.text.trim());
+
+            // Navigate to the dashboard after showing the SnackBar
+            Future.delayed(const Duration(seconds: 2), () {
+              Navigator.pushReplacementNamed(context, '/dashboard'); // Adjust the route as per your app
+            });
+          } else {
+            // Show error message from the API
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(responseData['message'] ?? 'Verification failed')),
+            );
+          }
+        } else {
+          // Handle server errors
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Failed to verify. Please try again later.')),
+          );
+        }
+      } catch (e) {
+        // Handle network or parsing errors
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('An error occurred: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
+
+    return Scaffold(
+      body: Stack(
+        children: [
+          // Background Image
+          Image.asset(
+            "assets/images/sinup.png",
+            fit: BoxFit.cover,
+            height: screenHeight, // Full screen height
+            width: screenWidth,   // Full screen width
+          ),
+          // Gradient Overlay
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.black.withOpacity(0.6),
+                    Colors.black.withOpacity(0.3),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+            ),
+          ),
+          // Back Button
+          Positioned(
+            top: MediaQuery.of(context).padding.top + 16,
+            left: 16,
+            child: IconButton(
+              onPressed: () {
+                Navigator.pop(context);
+              },
+              icon: const Icon(
+                Icons.arrow_back,
+                color: Colors.white,
+                size: 28,
+              ),
+            ),
+          ),
+          // Form Section
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              height: screenHeight * 0.4, // Use 60% of screen height for the form
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(22),
+                  topRight: Radius.circular(22),
+                ),
+              ),
+              child: SingleChildScrollView(
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 14),
+                      Text(
+                        'verify'.tr,
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w600,
+                          fontFamily: 'Poppins',
+                        ),
+                      ),
+                      Text(
+                        'verify1'.tr,
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          fontFamily: 'Poppins',
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Email Field
+                      TextFormField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: InputDecoration(
+                          labelText: 'Email',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          filled: true,
+                          fillColor: Colors.grey[100],
+                          prefixIcon: const Icon(Icons.email_outlined),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Please enter your email';
+                          }
+                          if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(value)) {
+                            return 'Please enter a valid email address';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      // OTP Field
+                      TextFormField(
+                        controller: _otpController,
+                        keyboardType: TextInputType.number,
+                        maxLength: 6,
+                        decoration: InputDecoration(
+                          labelText: 'Enter OTP',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(5),
+                            borderSide: const BorderSide(
+                              color: Colors.grey,
+                              width: 0.5,
+                            ),
+                          ),
+                          filled: true,
+                          fillColor: Colors.grey[100],
+                          prefixIcon: const Icon(Icons.lock, color: Colors.grey),
+                          counterText: "",
+                        ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Please enter the OTP';
+                          } else if (value.length != 6) {
+                            return 'OTP must be 6 digits';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      // Password Field
+                      TextFormField(
+                        controller: _passwordController,
+                        obscureText: _obscurePassword,
+                        decoration: InputDecoration(
+                          labelText: 'Password',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(5),
+                            borderSide: const BorderSide(
+                              color: Colors.grey,
+                              width: 0.5,
+                            ),
+                          ),
+                          filled: true,
+                          fillColor: Colors.grey[100],
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _obscurePassword = !_obscurePassword;
+                              });
+                            },
+                          ),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Please enter a password';
+                          }
+                          if (value.length < 6) {
+                            return 'Password must be at least 6 characters';
+                          }
+                          return null;
+                        },
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      ElevatedButton(
+                        onPressed: _verifyOtp,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFF7871B),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                        child: Text(
+                          'Verify Account',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

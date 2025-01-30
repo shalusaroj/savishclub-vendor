@@ -6,11 +6,11 @@ class OtpInputWidget extends StatelessWidget {
   final void Function(String, int) onOtpChanged;
 
   const OtpInputWidget({
-    Key? key,
+    super.key,
     required this.otpControllers,
     required this.focusNodes,
     required this.onOtpChanged,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

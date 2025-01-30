@@ -7,7 +7,7 @@ import 'login_screen.dart';
 
 
 class ConfirmPasswordScreen extends StatefulWidget {
-  const ConfirmPasswordScreen({Key? key}) : super(key: key);
+  const ConfirmPasswordScreen({super.key});
 
   @override
   _ConfirmPasswordScreenState createState() => _ConfirmPasswordScreenState();

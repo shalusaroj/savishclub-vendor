@@ -10,7 +10,7 @@ class CustomTextField extends StatelessWidget {
   final VoidCallback? togglePasswordVisibility;
 
   const CustomTextField({
-    Key? key,
+    super.key,
     required this.controller,
     required this.labelText,
     required this.prefixIcon,
@@ -18,7 +18,7 @@ class CustomTextField extends StatelessWidget {
     this.isPassword = false,
     this.obscureText = false,
     this.togglePasswordVisibility,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

@@ -1,6 +1,9 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:savishclub_vendor/view/screens/Seo_screen.dart';
+import 'package:savishclub_vendor/view/screens/profile_screen.dart';
+
+import 'Home_screen.dart';
 
 
 class DashBoardScreen extends StatefulWidget {
@@ -30,10 +33,10 @@ class _DashBoardScreen extends State<DashBoardScreen> {
 
   void _initializeScreens() {
     _screens = <Widget>[
-      // const HomeScreen(),
-      // const CategoryScreen(locationName: '', locationId: '',),
-      // const WishlistScreen(),
-      // const ProfileScreen(),
+      const HomeScreen(),
+      const HomeScreen(),
+       InstagramPage(),
+       const ProfileScreen(),
     ];
 
     _screensInitialized = true;
@@ -79,10 +82,10 @@ class _DashBoardScreen extends State<DashBoardScreen> {
         bottomNavigationBar: BottomNavigationBar(
           type: BottomNavigationBarType.fixed,
           items: <BottomNavigationBarItem>[
-            BottomNavigationBarItem(icon: Icon(Icons.home), label: 'home'),
-            BottomNavigationBarItem(icon: Icon(Icons.category_rounded), label: 'home1'),
-            BottomNavigationBarItem(icon: Icon(Icons.favorite), label: 'home2'),
-            BottomNavigationBarItem(icon: Icon(Icons.account_circle_outlined), label: 'home3'),
+            BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
+            BottomNavigationBarItem(icon: Icon(Icons.category_rounded), label: 'Orders'),
+            BottomNavigationBarItem(icon: Icon(Icons.favorite), label: 'POST'),
+            BottomNavigationBarItem(icon: Icon(Icons.account_circle_outlined), label: 'Profile'),
 
           ],
           currentIndex: _selectedIndex,

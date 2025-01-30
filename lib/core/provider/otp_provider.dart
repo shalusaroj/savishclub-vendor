@@ -52,7 +52,11 @@ class OtpProvider with ChangeNotifier {
 
   // Clears OTP input fields
   void clearOtpFields() {
-    otpControllers.forEach((controller) => controller.clear());
-    focusNodes.forEach((node) => node.requestFocus());
+    for (var controller in otpControllers) {
+      controller.clear();
+    }
+    for (var node in focusNodes) {
+      node.requestFocus();
+    }
   }
 }

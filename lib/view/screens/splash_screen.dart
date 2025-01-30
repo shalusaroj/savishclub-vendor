@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../../viewmodel/SplashViewModel.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({Key? key}) : super(key: key);
+  const SplashScreen({super.key});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -98,7 +98,7 @@ class _SplashScreenState extends State<SplashScreen>
                 scale: _logoScaleAnimation.value,
                 child: Opacity(
                   opacity: _opacityAnimation.value,
-                  child: Container(
+                  child: SizedBox(
                     width: 150,
                     height: 150,
                     child: ClipOval(

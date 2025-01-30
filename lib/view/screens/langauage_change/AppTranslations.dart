@@ -1,5 +1,4 @@
-
-import 'package:get/get_navigation/src/root/internacionalization.dart';
+import 'package:get/get.dart';
 
 class AppTranslations extends Translations {
   @override
@@ -82,7 +81,7 @@ class AppTranslations extends Translations {
       'profile1':"About Us",
       'profile2':"My Orders",
       'profile11':"My Plans",
-      'profile3':"My Address",
+      'profile3':"Shop Profile",
       'profile4':"Transactions",
       'profile5':"Followed Shops",
       'profile6':"Change Language",
@@ -180,16 +179,16 @@ class AppTranslations extends Translations {
       'home3': "खाता",
       'Language':"भाषा चुनें",
 
-        'profile1': "हमारे बारे में",
-        'profile2': "मेरे ऑर्डर",
-        'profile3': "मेरा पता",
-        'profile4': "लेनदेन",
-        'profile5': "अनुसरण की गई दुकानें",
-        'profile6': "भाषा बदलें",
-        'profile7': "अन्य",
-        'profile8': "ऐप साझा करें",
-        'profile9': "खाते की गोपनीयता",
-        'profile10': "लॉगआउट",
+      'profile1': "हमारे बारे में",
+      'profile2': "मेरे ऑर्डर",
+      'profile3': "दुकान प्रोफ़ाइल",
+      'profile4': "लेनदेन",
+      'profile5': "अनुसरण की गई दुकानें",
+      'profile6': "भाषा बदलें",
+      'profile7': "अन्य",
+      'profile8': "ऐप साझा करें",
+      'profile9': "खाते की गोपनीयता",
+      'profile10': "लॉगआउट",
       'profile11': "मेरी योजनाएं"
 
 
