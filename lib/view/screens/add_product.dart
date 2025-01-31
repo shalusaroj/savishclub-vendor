@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 
 import 'products_screen.dart';
 
@@ -16,10 +17,6 @@ class AddProductScreen extends StatefulWidget {
 class _CategoryScreenState extends State<AddProductScreen> {
   final PageController _pageController = PageController();
   Timer? _timer;
-  List<Widget> _images = [];
-  List<Category> _categories = [];
-  File? _profileImage;
-  bool _isLoadingImages = true;
   bool isHeartFilled = false; // Track heart icon state
   String locationName = "Unknown Location";
   List<String> filteredNames = [];
@@ -27,10 +24,56 @@ class _CategoryScreenState extends State<AddProductScreen> {
   List<String> allNames = ['Dwarika', 'Delhi', 'Mumbai', 'Chennai', 'Kolkata'];
   int? selectedFavoriteIndex;
   final List<String> wishlist = [];
+  List<dynamic> _products = []; // Stores API response
+  bool _isLoading = true; // Track if data is loading
 
   @override
   void initState() {
     super.initState();
+    fetchProducts();
+  }
+
+  Future<void> fetchProducts() async {
+    const String apiUrl =
+        "https://www.savieshclub.com/restapi/vendor/getAllProducts.php?vendorid=127";
+
+    try {
+      final response = await http.get(
+        Uri.parse(apiUrl),
+        headers: {"Content-Type": "application/json"},
+      );
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final productsData = data['products'] ?? [];
+
+        // Mapping the products data into the _products list
+        setState(() {
+          _products = productsData.map((productItem) {
+            return {
+              'product': productItem['product']['product'], // Extract product name
+              'rprice': productItem['product']['rprice'], // Extract retail price
+              'sprice': productItem['product']['sprice'], // Extract sale price
+              'image': productItem['media'] != null && productItem['media'].isNotEmpty
+                  ? productItem['media'][0]['media_url'] // Get the first media URL
+                  : 'https://via.placeholder.com/200', // Fallback image URL
+            };
+          }).toList();
+          _isLoading = false; // Stop loading after data is fetched
+        });
+        print("API Response: ${response.body}"); // Print response in console
+      } else {
+        print("Failed to load products: ${response.statusCode}");
+        setState(() {
+          _isLoading = false; // Stop loading if the API fails
+        });
+      }
+    } catch (error) {
+      print("Error fetching data: $error");
+      setState(() {
+        _isLoading = false; // Stop loading if there is an error
+      });
+    }
   }
 
   void filterNames(String query) {
@@ -149,132 +192,154 @@ class _CategoryScreenState extends State<AddProductScreen> {
             ),
           ),
         ),
-        body: ListView(
-          children: [
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              child: Column(
-                children: List.generate(5, (rowIndex) {
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(2, (index) {
-                      return GestureDetector(
-                        onTap: () {
-                          // Logic for product card tap
-                        },
-                        child: Container(
-                          width: (screenWidth - 32) / 2, // Make width responsive
-                          margin: const EdgeInsets.all(8.0),
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Colors.white,
-                              width: 1.0,
+        body: _isLoading
+            ? Center(
+          child: CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation<Color>(Colors.black),
+          ),
+        )
+            : _products.isEmpty
+            ? Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                'assets/images/auth_wel.png', // Placeholder image for empty state
+                height: screenHeight * 0.5,
+                width: screenWidth * 0.5,
+                fit: BoxFit.cover,
+              ),
+              SizedBox(height: screenHeight * 0.02),
+              Text(
+                'No products added yet. Please add some products.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: screenWidth * 0.05,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey,
+                ),
+              ),
+            ],
+          ),
+        )
+            : GridView.builder(
+          padding: const EdgeInsets.all(8.0),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2, // Number of columns (2 products per row)
+            crossAxisSpacing: 8.0, // Horizontal spacing between products
+            mainAxisSpacing: 8.0, // Vertical spacing between products
+            childAspectRatio: 0.75, // Adjust this ratio to balance image size and text
+          ),
+          itemCount: _products.length,
+          itemBuilder: (context, index) {
+            print("Product $index: ${_products.length} items loaded");
+            var product = _products[index];
+            return GestureDetector(
+              onTap: () {
+                // Logic for product card tap
+              },
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Colors.white,
+                    width: 1.0,
+                  ),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(8.0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Use an expanded image that takes as much space as needed
+                    Expanded(
+                      child: Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          image: DecorationImage(
+                            image: NetworkImage(
+                              product['image'] ?? 'https://via.placeholder.com/200', // Display product image
                             ),
-                            borderRadius: const BorderRadius.vertical(top: Radius.circular(8.0)),
+                            fit: BoxFit.fill, // Ensures image covers available space
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Stack(
-                                children: [
-                                  Container(
-                                    width: double.infinity,
-                                    height: isPortrait ? screenHeight * 0.2 : screenHeight * 0.15, // Adjust height for portrait/landscape
-                                    decoration: const BoxDecoration(
-                                      image: DecorationImage(
-                                        image: AssetImage('assets/images/sinup.png'),
-                                        fit: BoxFit.cover,
-                                      ),
-                                      borderRadius: BorderRadius.vertical(top: Radius.circular(8.0)),
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(8.0)),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(8.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            product['product'] ?? 'Unknown Product',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: screenWidth * 0.04, // Adjust font size based on screen width
+                              fontWeight: FontWeight.w400,
+                              color: Colors.black,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          RichText(
+                            text: TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '₹${product['rprice']} ',
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.green),
+                                ),
+                                TextSpan(
+                                  text: ' ₹${product['sprice']} ',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w400,
+                                    color: Colors.grey,
+                                    decoration: TextDecoration.lineThrough,
+                                    decorationColor: Colors.grey,
+                                    decorationThickness: 2.0,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () {
+                                // Navigate to the next screen when "Edit" is clicked
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (context) => ProductsScreen()),
+                                );
+                              },
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(4),
+                                  color: Colors.black,
+                                ),
+                                child: const Center(
+                                  child: Text(
+                                    'Edit',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                ],
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.only(left: 8.0, right: 8.0, bottom: 8, top: 8),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Product Name',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: screenWidth * 0.04, // Adjust font size based on screen width
-                                          fontWeight: FontWeight.w400,
-                                          color: Colors.black
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    RichText(
-                                      text: const TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text: '₹5000 ',
-                                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.green),
-                                          ),
-                                          TextSpan(
-                                            text: ' ₹4000 ',
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w400,
-                                              color: Colors.grey,
-                                              decoration: TextDecoration.lineThrough,
-                                              decorationColor: Colors.grey,
-                                              decorationThickness: 2.0,
-                                            ),
-                                          ),
-                                          TextSpan(
-                                            text: ' ₹4000',
-                                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.black),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: TextButton(
-                                        onPressed: () {
-                                          // Navigate to the next screen when "Edit" is clicked
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(builder: (context) => ProductsScreen()),
-                                          );
-                                        },
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(4),
-                                            color: Colors.black,
-                                          ),
-                                          child: const Center(
-                                            child: Text(
-                                              'Edit',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
                                 ),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      );
-                    }),
-                  );
-                }),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            );
+          },
         ),
+
         bottomNavigationBar: Container(
           color: Colors.transparent,
           child: Padding(
@@ -307,56 +372,6 @@ class _CategoryScreenState extends State<AddProductScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class Category {
-  final String id;
-  final String categoryName;
-  final String catImg;
-  final String categoryDescription;
-  final String createBy;
-  final String status;
-  final String adminCharge;
-  final String approveBy;
-  final String rejectBy;
-  final String rejectionReason;
-  final String creationDate;
-  final String? updationDate;
-  final String approveDate;
-
-  Category({
-    required this.id,
-    required this.categoryName,
-    required this.catImg,
-    required this.categoryDescription,
-    required this.createBy,
-    required this.status,
-    required this.adminCharge,
-    required this.approveBy,
-    required this.rejectBy,
-    required this.rejectionReason,
-    required this.creationDate,
-    this.updationDate,
-    required this.approveDate,
-  });
-
-  factory Category.fromJson(Map<String, dynamic> json) {
-    return Category(
-      id: json['id'] as String,
-      categoryName: json['categoryName'] as String,
-      catImg: json['cat_img'] as String,
-      categoryDescription: json['categoryDescription'] as String,
-      createBy: json['create_by'] as String,
-      status: json['status'] as String,
-      adminCharge: json['admin_charge'] as String,
-      approveBy: json['approve_by'] as String,
-      rejectBy: json['reject_by'] as String,
-      rejectionReason: json['rejection_reasion'] as String,
-      creationDate: json['creationDate'] as String,
-      updationDate: json['updationDate'] as String?,
-      approveDate: json['approve_date'] as String,
     );
   }
 }
