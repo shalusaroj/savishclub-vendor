@@ -282,6 +282,7 @@ class _PostScreenState extends State<PostScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min, // Ensures the row takes minimal space
                 children: [
+
                   Text(
                     widget.postId != null ? "Edit Post" : "Create Post",  // Change text based on postId
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white),

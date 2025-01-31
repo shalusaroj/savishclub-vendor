@@ -50,15 +50,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-
   @override
   Widget build(BuildContext context) {
+    double screenHeight = MediaQuery.of(context).size.height;
+    double screenWidth = MediaQuery.of(context).size.width;
+
     return Scaffold(
       body: SingleChildScrollView(
         child: Container(
           width: double.infinity,
-          decoration:  const BoxDecoration(
-            color:Colors.white,
+          decoration: const BoxDecoration(
+            color: Colors.white,
           ),
           child: Stack(
             children: [
@@ -66,8 +68,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
-                  const SizedBox(height: 220), // Empty space for the profile image
-                  const Center(
+                  SizedBox(height: screenHeight * 0.3), // Adjust the height based on screen size
+                  Center(
                     child: Text(
                       "John Doe", // Replace with dynamic username
                       style: TextStyle(
@@ -78,7 +80,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  const Center(
+                  Center(
                     child: Text(
                       "test9@gmail.com", // Replace with dynamic email
                       style: TextStyle(
@@ -89,28 +91,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 40), // Spacing before new row
+                  SizedBox(height: screenHeight * 0.04), // Adjusted spacing
                   Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Use flexible widgets and dynamic padding
                       GestureDetector(
                         onTap: () {
-                          // Replace 'NextScreen()' with the widget for your next screen
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (context) =>  AboutUsScreen()),
+                            MaterialPageRoute(builder: (context) => AboutUsScreen()),
                           );
                         },
-                        child:  Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 20),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Row(
                                 children: [
-                                  Icon(Icons.account_circle_outlined, size: 27, color: Color(0xFFF7871B),),
-                                  SizedBox(width: 20), // 15 pixels gap
+                                  Icon(
+                                    Icons.account_circle_outlined,
+                                    size: 27,
+                                    color: const Color(0xFFF7871B),
+                                  ),
+                                  SizedBox(width: screenWidth * 0.05),
                                   Text(
                                     "profile1".tr,
                                     style: TextStyle(
@@ -122,7 +127,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ],
                               ),
-                              Icon(
+                              const Icon(
                                 Icons.arrow_forward_ios_outlined,
                                 size: 21,
                                 color: Colors.black,
@@ -132,25 +137,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
 
-
-                      const SizedBox(height: 14,),
-                      GestureDetector(
+                      SizedBox(height: screenHeight * 0.015),
+                      InkWell(
                         onTap: () {
-                          // Replace 'NextScreen()' with the widget for your next screen
+                          print("Tapped!");  // Debugging the onTap
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (context) =>  AddressScreen()),
+                            MaterialPageRoute(builder: (context) => AddressScreen()),
                           );
                         },
-                        child:  Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 20),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Row(
                                 children: [
-                                  Icon(Icons.person_off_sharp, size: 27, color: Color(0xFFF7871B),),
-                                  SizedBox(width: 20), // 15 pixels gap
+                                  Icon(
+                                    Icons.person_off_sharp,
+                                    size: 27,
+                                    color: const Color(0xFFF7871B),
+                                  ),
+                                  SizedBox(width: screenWidth * 0.05),
                                   Text(
                                     "profile3".tr,
                                     style: TextStyle(
@@ -161,7 +169,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ],
                               ),
-                              Icon(
+                              const Icon(
                                 Icons.arrow_forward_ios_outlined,
                                 size: 21,
                                 color: Colors.black,
@@ -170,23 +178,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14,),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 20),
-                        child: GestureDetector(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (context) => TransactionScreen()),
-                            );
-                          },
+
+
+                      SizedBox(height: screenHeight * 0.015),
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => TransactionScreen()),
+                          );
+                        },
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Row(
                                 children: [
-                                  Icon(Icons.donut_large_rounded, size: 27, color: Color(0xFFF7871B),),
-                                  SizedBox(width: 20), // 15 pixels gap
+                                  Icon(
+                                    Icons.donut_large_rounded,
+                                    size: 27,
+                                    color: const Color(0xFFF7871B),
+                                  ),
+                                  SizedBox(width: screenWidth * 0.05),
                                   Text(
                                     "profile4".tr,
                                     style: TextStyle(
@@ -197,7 +211,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ],
                               ),
-                              Icon(
+                              const Icon(
                                 Icons.arrow_forward_ios_outlined,
                                 size: 21,
                                 color: Colors.black,
@@ -207,24 +221,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
 
-                      const SizedBox(height: 14,),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 20),
-                        child: GestureDetector(
-                          onTap: () {
-                            // Replace 'NextScreen()' with the widget for your next screen
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (context) => const LanguageChangeScreen()),
-                            );
-                          },
+                      SizedBox(height: screenHeight * 0.015),
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => const LanguageChangeScreen()),
+                          );
+                        },
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Row(
                                 children: [
-                                  Icon(Icons.sign_language, size: 27, color: Color(0xFFF7871B),),
-                                  SizedBox(width: 20), // 15 pixels gap
+                                  Icon(
+                                    Icons.sign_language,
+                                    size: 27,
+                                    color: const Color(0xFFF7871B),
+                                  ),
+                                  SizedBox(width: screenWidth * 0.05),
                                   Text(
                                     "profile6".tr,
                                     style: TextStyle(
@@ -232,12 +249,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       fontWeight: FontWeight.w500,
                                       color: Colors.black54,
                                       fontFamily: 'Poppins',
-
                                     ),
                                   ),
                                 ],
                               ),
-                              Icon(
+                              const Icon(
                                 Icons.arrow_forward_ios_outlined,
                                 size: 21,
                                 color: Colors.black,
@@ -247,10 +263,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
 
-                      const SizedBox(height: 22,),
-
+                      SizedBox(height: screenHeight * 0.025),
                       Padding(
-                        padding: EdgeInsets.only(left: 18.0,right: 18),
+                        padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
                         child: Text(
                           "profile7".tr,
                           style: TextStyle(
@@ -261,13 +276,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height:12,),
+                      SizedBox(height: screenHeight * 0.01),
                       const Divider(
                         thickness: 0.5,
                         color: Colors.grey,
                       ),
                       Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 15),
+                        padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -289,7 +304,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       subject: 'Share the app!',
                                     );
                                   },
-                                  child:  Text(
+                                  child: Text(
                                     "profile8".tr,
                                     style: TextStyle(
                                       fontSize: 13,
@@ -301,7 +316,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                               ],
                             ),
-
                           ],
                         ),
                       ),
@@ -309,16 +323,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         thickness: 0.6,
                         color: Colors.grey,
                       ),
-
-                      const SizedBox(height: 8,),
+                      SizedBox(height: screenHeight * 0.02),
                       Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 20),
-                        child:  GestureDetector(
+                        padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
+                        child: GestureDetector(
                           onTap: () {
-                            // Replace 'NextScreen()' with the widget for your next screen
                             Navigator.push(
                               context,
-                              MaterialPageRoute(builder: (context) =>  AccountScreen()),
+                              MaterialPageRoute(builder: (context) => AccountScreen()),
                             );
                           },
                           child: Row(
@@ -326,8 +338,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             children: [
                               Row(
                                 children: [
-                                  Icon(Icons.privacy_tip, size: 27, color: Color(0xFFF7871B),),
-                                  SizedBox(width: 22), // 15 pixels gap
+                                  Icon(Icons.privacy_tip, size: 27, color: const Color(0xFFF7871B)),
+                                  SizedBox(width: screenWidth * 0.05),
                                   Text(
                                     "profile9".tr,
                                     style: TextStyle(
@@ -338,28 +350,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ],
                               ),
-
                             ],
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8,),
+                      const SizedBox(height: 8),
                       const Divider(
                         thickness: 0.6,
                         color: Colors.grey,
                       ),
-                      const SizedBox(height: 8,),
+                      SizedBox(height: screenHeight * 0.02),
                       GestureDetector(
-                        onTap: _logout, // Call the logout function when tapped
-                        child:  Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 20),
+                        onTap: _logout,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Row(
                                 children: [
-                                  Icon(Icons.logout, size: 27, color: Color(0xFFF7871B)),
-                                  SizedBox(width: 22),
+                                  const Icon(Icons.logout, size: 27, color: Color(0xFFF7871B)),
+                                  SizedBox(width: screenWidth * 0.05),
                                   Text(
                                     "profile10".tr,
                                     style: TextStyle(
@@ -370,7 +381,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ],
                               ),
-                              Icon(
+                              const Icon(
                                 Icons.arrow_forward_ios_outlined,
                                 size: 21,
                                 color: Colors.black,
@@ -378,23 +389,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ],
                           ),
                         ),
-
-
                       ),
-                      const SizedBox(height: 8,),
                       const Divider(
                         thickness: 0.6,
                         color: Colors.grey,
                       ),
-                      const SizedBox(height: 30,),
+                      const SizedBox(height: 30),
                     ],
                   ),
                 ],
               ),
               // Profile Image and Camera Icon
               Positioned(
-                top: MediaQuery.of(context).size.height * 0.18 - 60, // Adjust based on your layout
-                left: MediaQuery.of(context).size.width * 0.5 - 60, // Centered horizontally
+                top: screenHeight * 0.18 - 60, // Adjust based on your layout
+                left: screenWidth * 0.5 - 60, // Centered horizontally
                 child: Stack(
                   alignment: Alignment.bottomRight,
                   children: [
