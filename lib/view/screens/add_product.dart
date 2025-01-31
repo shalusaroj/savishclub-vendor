@@ -96,6 +96,10 @@ class _CategoryScreenState extends State<AddProductScreen> {
 
   @override
   Widget build(BuildContext context) {
+    double screenWidth = MediaQuery.of(context).size.width;
+    double screenHeight = MediaQuery.of(context).size.height;
+    bool isPortrait = screenHeight > screenWidth;
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
@@ -106,10 +110,14 @@ class _CategoryScreenState extends State<AddProductScreen> {
         appBar: AppBar(
           backgroundColor: Colors.black,
           bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(36),
+            preferredSize: Size.fromHeight(36),
             child: Padding(
-              padding: const EdgeInsets.only(
-                  top: 16.0, left: 18, right: 8, bottom: 18),
+              padding: EdgeInsets.only(
+                  top: screenHeight * 0.02,
+                  left: screenWidth * 0.04,
+                  right: screenWidth * 0.02,
+                  bottom: screenHeight * 0.02
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -127,14 +135,11 @@ class _CategoryScreenState extends State<AddProductScreen> {
                           borderSide: BorderSide.none,
                         ),
                       ),
-                      style: const TextStyle(
-                          color: Colors.black), // Set text input color to black
+                      style: const TextStyle(color: Colors.black),
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(
-                        Icons.notifications_outlined, color: Colors.white,
-                        size: 33),
+                    icon: const Icon(Icons.notifications_outlined, color: Colors.white, size: 33),
                     onPressed: () {
                       // Add your notification logic here
                     },
@@ -158,14 +163,14 @@ class _CategoryScreenState extends State<AddProductScreen> {
                           // Logic for product card tap
                         },
                         child: Container(
-                          width: MediaQuery.of(context).size.width / 2 - 16,
+                          width: (screenWidth - 32) / 2, // Make width responsive
                           margin: const EdgeInsets.all(8.0),
                           decoration: BoxDecoration(
                             border: Border.all(
                               color: Colors.white,
                               width: 1.0,
                             ),
-                            borderRadius: const BorderRadius.vertical(top: Radius.circular(1.0)),
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(8.0)),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,7 +179,7 @@ class _CategoryScreenState extends State<AddProductScreen> {
                                 children: [
                                   Container(
                                     width: double.infinity,
-                                    height: 160,
+                                    height: isPortrait ? screenHeight * 0.2 : screenHeight * 0.15, // Adjust height for portrait/landscape
                                     decoration: const BoxDecoration(
                                       image: DecorationImage(
                                         image: AssetImage('assets/images/sinup.png'),
@@ -186,16 +191,20 @@ class _CategoryScreenState extends State<AddProductScreen> {
                                 ],
                               ),
                               Padding(
-                                padding: const EdgeInsets.only(left: 3.0, right: 3, bottom: 8, top: 4),
+                                padding: const EdgeInsets.only(left: 8.0, right: 8.0, bottom: 8, top: 8),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const SizedBox(height: 4),
-                                    const Text(
+                                    Text(
                                       'Product Name',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400, color: Colors.black),
+                                      style: TextStyle(
+                                          fontSize: screenWidth * 0.04, // Adjust font size based on screen width
+                                          fontWeight: FontWeight.w400,
+                                          color: Colors.black
+                                      ),
                                     ),
                                     const SizedBox(height: 3),
                                     RichText(
@@ -231,7 +240,7 @@ class _CategoryScreenState extends State<AddProductScreen> {
                                           // Navigate to the next screen when "Edit" is clicked
                                           Navigator.push(
                                             context,
-                                            MaterialPageRoute(builder: (context) => ProductsScreen()), // Replace NextScreen with your desired screen
+                                            MaterialPageRoute(builder: (context) => ProductsScreen()),
                                           );
                                         },
                                         child: Container(
@@ -252,7 +261,6 @@ class _CategoryScreenState extends State<AddProductScreen> {
                                         ),
                                       ),
                                     ),
-
                                   ],
                                 ),
                               ),
@@ -270,21 +278,20 @@ class _CategoryScreenState extends State<AddProductScreen> {
         bottomNavigationBar: Container(
           color: Colors.transparent,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0), // Apply left and right padding
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: SizedBox(
-              height: 60,
+              height: screenHeight * 0.08,
               child: TextButton(
                 onPressed: () {
-                  // Navigate to the next screen
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (context) => ProductsScreen()), // Replace NextScreen with your desired screen
+                    MaterialPageRoute(builder: (context) => ProductsScreen()),
                   );
                 },
                 style: TextButton.styleFrom(
-                  backgroundColor: Colors.black, // Button background color
+                  backgroundColor: Colors.black,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8), // Add rounded corners
+                    borderRadius: BorderRadius.circular(8),
                   ),
                 ),
                 child: const Text(
@@ -299,8 +306,6 @@ class _CategoryScreenState extends State<AddProductScreen> {
             ),
           ),
         ),
-
-
       ),
     );
   }
@@ -318,7 +323,7 @@ class Category {
   final String rejectBy;
   final String rejectionReason;
   final String creationDate;
-  final String? updationDate; // Nullable
+  final String? updationDate;
   final String approveDate;
 
   Category({
@@ -333,7 +338,7 @@ class Category {
     required this.rejectBy,
     required this.rejectionReason,
     required this.creationDate,
-    this.updationDate, // Nullable
+    this.updationDate,
     required this.approveDate,
   });
 
@@ -350,7 +355,7 @@ class Category {
       rejectBy: json['reject_by'] as String,
       rejectionReason: json['rejection_reasion'] as String,
       creationDate: json['creationDate'] as String,
-      updationDate: json['updationDate'] as String?, // Nullable
+      updationDate: json['updationDate'] as String?,
       approveDate: json['approve_date'] as String,
     );
   }
