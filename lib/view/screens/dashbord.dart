@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
+import 'package:get/get_common/get_reset.dart';
 import 'package:savishclub_vendor/view/screens/Seo_screen.dart';
+import 'package:savishclub_vendor/view/screens/my_orders.dart';
 import 'package:savishclub_vendor/view/screens/profile_screen.dart';
 
 import 'Home_screen.dart';
@@ -34,7 +37,7 @@ class _DashBoardScreen extends State<DashBoardScreen> {
   void _initializeScreens() {
     _screens = <Widget>[
       const HomeScreen(),
-      const HomeScreen(),
+      const MyOrder(),
        InstagramPage(),
        const ProfileScreen(),
     ];
@@ -51,21 +54,21 @@ class _DashBoardScreen extends State<DashBoardScreen> {
           builder: (BuildContext context) {
             return AlertDialog(
               backgroundColor: Colors.white,
-              title:  Text("AlertDialog"),
-              content:  Text("AlertDialog1"),
+              title:  Text("AlertDialog".tr),
+              content:  Text("AlertDialog1".tr),
               actions: [
                 TextButton(
                   onPressed: () {
                     Navigator.of(context).pop();
                     SystemNavigator.pop();
                   },
-                  child:  Text("AlertDialog2"),
+                  child:  Text("AlertDialog3".tr),
                 ),
                 TextButton(
                   onPressed: () {
                     Navigator.of(context).pop();
                   },
-                  child:  Text("AlertDialog3"),
+                  child:  Text("AlertDialog2".tr),
                 ),
               ],
             );
@@ -84,7 +87,7 @@ class _DashBoardScreen extends State<DashBoardScreen> {
           items: <BottomNavigationBarItem>[
             BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
             BottomNavigationBarItem(icon: Icon(Icons.category_rounded), label: 'Orders'),
-            BottomNavigationBarItem(icon: Icon(Icons.favorite), label: 'POST'),
+            BottomNavigationBarItem(icon: Icon(Icons.favorite), label: 'NEWS'),
             BottomNavigationBarItem(icon: Icon(Icons.account_circle_outlined), label: 'Profile'),
 
           ],

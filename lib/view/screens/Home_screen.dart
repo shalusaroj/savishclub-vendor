@@ -1,17 +1,32 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:savishclub_vendor/view/screens/add_product.dart';
-import 'package:savishclub_vendor/view/screens/graph_screen.dart';
-import 'package:savishclub_vendor/view/screens/product_list.dart';
+import 'package:savishclub_vendor/view/screens/Billing_software.dart';
+import 'package:savishclub_vendor/view/screens/FinancialSupport.dart';
+import 'package:savishclub_vendor/view/screens/LegalSupportForm.dart';
+import 'package:savishclub_vendor/view/screens/Legal_list.dart';
+import 'package:savishclub_vendor/view/screens/TravelPortal.dart';
+import 'package:savishclub_vendor/view/screens/financial_list.dart';
+import 'package:savishclub_vendor/view/screens/khata_book_screen.dart';
+import 'package:savishclub_vendor/view/screens/product_service_list.dart';
+import 'package:savishclub_vendor/view/screens/anaylisreport.dart';
+import 'package:savishclub_vendor/view/screens/auth_screen/otp_screen.dart';
+import 'package:savishclub_vendor/view/screens/comingsoon.dart';
+import 'package:savishclub_vendor/view/screens/crossbranding_home.dart';
+import 'package:savishclub_vendor/view/screens/traval_list.dart';
+import 'package:savishclub_vendor/view/screens/upload_document.dart';
+import 'package:savishclub_vendor/view/screens/transaction_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/intl.dart';
 
-import 'products_screen.dart';
+import 'travel_start.dart';
+
 
 
 class HomeScreen extends StatefulWidget {
@@ -23,6 +38,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
 
+  TextEditingController responseController = TextEditingController(); // Add controller
 
   TextEditingController searchController = TextEditingController();
   List<String> allNames = ['Dwarika', 'Delhi', 'Mumbai', 'Chennai', 'Kolkata'];
@@ -32,16 +48,94 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Map<String, dynamic>> categories = [];
   int uploadedFile = 0; // Track the number of uploaded files
   List<File> uploadedFiles = [];  // Store uploaded images
+  List<int> monthlyOrders = List.filled(6, 0); // Sales count for the last 6 months
+  List<String> lastSixMonthLabels = [];// Default to 6 months (Jan to Jun)
+  int documentsCount = 0;
+  int productsCount = 0;
+  int servicesCount = 0;
+  bool isLoading = true;
+  bool showStatusContainer = true; // ✅ Declare this to prevent undefined error
+  bool isEmailVerified = false;  // Default to false
 
 
+  Color getStatusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'requested':
+        return Colors.yellow;
+      case 'active':
+        return Colors.green;
+      case 'blocked':
+        return Colors.red;
+      default:
+        return Colors.grey; // Default color for unexpected values
+    }
+  }
 
-  void filterNames(String query) {
-    final results = allNames
-        .where((name) => name.toLowerCase().startsWith(query.toLowerCase()))
-        .toList();
-    setState(() {
-      filteredNames = results;
-    });
+  RichText getStatusText(String status, BuildContext context) {
+    List<TextSpan> spans = [];
+
+    switch (status.toLowerCase()) {
+      case 'requested':
+        spans = [
+          const TextSpan(
+            text: "Your Account verification is under process. Please Upload Some ",
+            style: TextStyle(color: Colors.black),
+          ),
+          TextSpan(
+            text: "Documents",
+            style:  TextStyle(
+              color: Colors.blue,
+              decoration: TextDecoration.underline,
+              fontWeight: FontWeight.bold,
+            ),
+            recognizer: TapGestureRecognizer()
+              ..onTap = () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => UploadedDocumentScreen()),
+                );
+              },
+          ),
+        ];
+        break;
+      case 'active':
+        spans = [
+          const TextSpan(
+            text: "Your document is verified!",
+            style: TextStyle(color: Colors.black),
+          ),
+        ];
+        break;
+      case 'blocked':
+        spans = [
+          const TextSpan(
+            text: "Your account is blocked. Contact support.",
+            style: TextStyle(color: Colors.black),
+          ),
+        ];
+        break;
+      default:
+        spans = [
+          const TextSpan(
+            text: "Unknown status.",
+            style: TextStyle(color: Colors.black),
+          ),
+        ];
+    }
+
+    if (!isEmailVerified) {
+      spans.add(
+        const TextSpan(
+          text: "\n\nYour email is not verified.",
+          style: TextStyle(color: Colors.red),
+        ),
+      );
+    }
+
+    return RichText(
+      text: TextSpan(children: spans),
+      textAlign: TextAlign.center,
+    );
   }
 
 
@@ -78,13 +172,129 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> fetchData() async {
+    setState(() {
+      isLoading = true;
+    });
+
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? vendorId = prefs.getString('vendor_id');
+
+    if (vendorId == null || vendorId.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+        );
+      }
+      setState(() {
+        isLoading = false;
+      });
+      return;
+    }
+
+    try {
+      final response = await http.get(
+        Uri.parse('https://www.savieshclub.com/restapi/vendor/vendorHome.php?vendorId=$vendorId'),
+      );
+
+      print('Response Body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        var data = jsonDecode(response.body);
+
+        print('Decoded Response Data: $data');
+
+        if (data == null || !data.containsKey('orders')) {
+          print('Invalid API response');
+          setState(() {
+            isLoading = false; // ✅ Hide loader on error
+          });
+          return;
+        }
+
+        List orders = data['orders'];
+
+        print('Orders List: $orders');
+
+        DateTime now = DateTime.now();
+
+        List<DateTime> lastSixMonths = List.generate(6, (index) {
+          return DateTime(now.year, now.month - (5 - index), 1);
+        });
+
+        print('Last Six Months: $lastSixMonths');
+
+        List<int> tempOrders = List.filled(6, 0);
+        List<String> tempLabels = [];
+
+        Map<String, int> ordersMap = {};
+        for (var order in orders) {
+          int month = order['month'];
+          int year = order['year'];
+          int orderCount = order['order_count'];
+
+          String monthKey = "$year-${month.toString().padLeft(2, '0')}";
+          ordersMap[monthKey] = orderCount;
+        }
+
+        for (int i = 0; i < 6; i++) {
+          String monthKey = "${lastSixMonths[i].year}-${lastSixMonths[i].month.toString().padLeft(2, '0')}";
+          tempOrders[i] = ordersMap[monthKey] ?? 0;
+          tempLabels.add(DateFormat('MMM').format(lastSixMonths[i]));
+        }
+
+        if (mounted) {
+          setState(() {
+            monthlyOrders = tempOrders;
+            lastSixMonthLabels = tempLabels;
+            documentsCount = data['documents'] ?? 0;
+            productsCount = data['products'] ?? 0;
+            servicesCount = data['services'] ?? 0;
+            String status = data['status'] ?? "";
+            responseController.text = status;
+            isLoading = false;
+            isEmailVerified = data['is_email_verified'] == 1;
+
+            // ✅ Hide the status container only if email is verified and status is "active"
+            if (isEmailVerified && responseController.text.toLowerCase() == "active") {
+              showStatusContainer = true;  // ✅ Pehle dikhayenge
+              Future.delayed(Duration(seconds: 3), () {
+                if (mounted) {
+                  setState(() {
+                    showStatusContainer = false;  // ✅ 3 sec baad hide hoga
+                  });
+                }
+              });
+            }
+
+          });
+        }
+
+
+      } else {
+        print('Failed to load data. Status code: ${response.statusCode}');
+        setState(() {
+          isLoading = false;
+        });
+      }
+    } catch (e) {
+      print('Error during API request: $e');
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
 
 
   @override
   void initState() {
     super.initState();
+    _precacheImages(context);
+    fetchData();
     requestPermissions();  // Request permissions when the widget is initialized
   }
+
 
   void showUploadOptions(BuildContext context) {
     showModalBottomSheet(
@@ -137,244 +347,107 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: Colors.grey[100],
       appBar: AppBar(
         backgroundColor: Colors.black,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(37),
-          child: Padding(
-            padding: const EdgeInsets.only(
-                top: 16.0, left: 18, right: 8, bottom: 18),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: searchController,
-                    onChanged: filterNames,
-                    decoration: InputDecoration(
-                      hintText: 'searchhint'.tr,
-                      hintStyle: const TextStyle(color: Colors.grey),
-                      filled: true,
-                      fillColor: Colors.white,
-                      // Set background color to white
-                      prefixIcon: const Icon(Icons.search, color: Colors.black),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                    style: const TextStyle(
-                        color: Colors.black), // Set text input color to black
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(
-                      Icons.notifications_outlined, color: Colors.white,
-                      size: 33),
-                  onPressed: () {
-                    // Add your notification logic here
-                  },
-                ),
-              ],
+        title: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              getGreeting(), // ✅ Dynamic greeting function
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w400,
+                color: Colors.white,
+              ),
             ),
-          ),
+            IconButton(
+              icon: const Icon(
+                Icons.account_balance_wallet,
+                color: Colors.white,
+                size: 24,
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => TransactionScreen()), // Replace with your screen
+                );
+              },
+            ),
+
+          ],
         ),
       ),
 
-      body: SingleChildScrollView(
+
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator())
+          :
+      SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 10),
-              const Text(
-                'Good Morning',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w400),
-              ),
-              const Text(
-                'Hello Everyone',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400, color: Colors.grey),
-              ),
-              const SizedBox(height: 13),
-              const Text(
-                'Project Storage',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Colors.black),
-              ),
+
               const SizedBox(height: 20),
 
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.grey.withOpacity(0.3),
-                            blurRadius: 6,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 23),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => UploadedImagesScreen(
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Image.asset("assets/images/doc.png"),
-                                ),
-
-                                const Icon(Icons.more_vert, size: 35, color: Colors.grey),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'Documents',
-                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w400, color: Colors.black),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '${uploadedFiles.length} Files', // Display the number of uploaded files
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w400,
-                                color: Colors.grey,
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 15),
-
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        // Navigate to the next screen when the container is tapped
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => AddProductScreen(), // Replace with your next screen widget
-                          ),
-                        );
-                      },
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.grey.withOpacity(0.3),
-                              blurRadius: 6,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 12.0, right: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 23),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Image.asset("assets/images/doc.png"),
-                                  const Icon(Icons.more_vert, size: 35, color: Colors.grey),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              const Text(
-                                'Products',
-                                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w400, color: Colors.black),
-                              ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                '34 Files',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: Colors.grey),
-                              ),
-                              const SizedBox(height: 18),
-                              // Stack for overlapping containers
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              SizedBox(height: 12,),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Order Completed',
-                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.w400),
-                  ),
-                  const Text(
-                    '2.2',
-                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.w400),
-                  ),
-                ],
-              ),
-
-              Container(
-                height: 200,
+              showStatusContainer
+                  ? Container(
+                width: double.infinity,
+                padding: EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.grey.withOpacity(0.3),
-                      blurRadius: 6,
-                      offset: const Offset(0, 3),
+                  color: getStatusColor(responseController.text),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text(
+                      responseController.text.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
+
+                    const SizedBox(height: 4),
+                    getStatusText(responseController.text, context),
+
+
+                    if (!isEmailVerified) // ✅ Show verify link if email is not verified
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => OtpScreen()),
+                          );
+                        },
+                        child: Text(
+                          "Verify Otp",
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.blue,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: CustomPaint(
-                          painter: GraphPainter(),
-                          child: Container(),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: const [
-                          Text("Jan", style: TextStyle(color: Colors.grey)),
-                          Text("Feb", style: TextStyle(color: Colors.grey)),
-                          Text("Mar", style: TextStyle(color: Colors.grey)),
-                          Text("Apr", style: TextStyle(color: Colors.grey)),
-                          Text("May", style: TextStyle(color: Colors.grey)),
-                          Text("Jun", style: TextStyle(color: Colors.grey)),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              )
+                  : SizedBox(),// Agar 20 sec baad hide ho jaye to empty widget
+
+
+              const SizedBox(height: 20),
+
+
+              InfoRow(documentsCount: documentsCount, productsCount: productsCount + servicesCount),
+              const SizedBox(height: 15),
+
+
+
+
 
             ],
           ),
@@ -410,7 +483,258 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-
+  void _precacheImages(BuildContext context) {
+    Future.delayed(Duration.zero, () {
+      precacheImage(AssetImage("assets/images/billing.png"), context);
+      precacheImage(AssetImage("assets/images/inventory.png"), context);
+      precacheImage(AssetImage("assets/images/khatabook.png"), context);
+      precacheImage(AssetImage("assets/images/analysisreport.png"), context);
+      precacheImage(AssetImage("assets/images/crossbranding.png"), context);
+      precacheImage(AssetImage("assets/images/travelportal.png"), context);
+      precacheImage(AssetImage("assets/images/financesupport.png"), context);
+      precacheImage(AssetImage("assets/images/legalsupport.png"), context);
+      // Add all your asset images here
+    });
+  }
 
 
 }
+
+String getGreeting() {
+  var hour = DateTime.now().hour;
+  if (hour < 12) {
+    return 'Good Morning';
+  } else if (hour < 18) {
+    return 'Good Afternoon';
+  } else {
+    return 'Good Evening';
+  }
+}
+
+
+
+
+class InfoRow extends StatelessWidget {
+  final int documentsCount;
+  final int productsCount;
+
+  const InfoRow({Key? key, required this.documentsCount, required this.productsCount}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+
+
+
+        Row(
+          children: [
+            InfoCard(
+              title: "Documents",
+              count: documentsCount,
+              imagePath: "assets/images/document.png",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => UploadedDocumentScreen()),
+                );
+              },
+            ),
+            const SizedBox(width: 15),
+            InfoCard(
+              title: "Products",
+              count: productsCount,
+              imagePath: "assets/images/product.png",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => ProductServiceListScreen()),
+                );
+              },
+
+            ),
+          ],
+        ),
+        SizedBox(height: 20,),
+        Row(
+          children: [
+            InfoCard(
+              title: "Khata Book",
+              count: documentsCount,
+              imagePath: "assets/images/khatabook.png",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => KhataBookScreen(),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 15),
+            InfoCard(
+              title: "Analysis Report",
+              count: productsCount,
+              imagePath: "assets/images/analysisreport.png",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => AnaylisreportScreen()),
+                );
+              },
+            ),
+          ],
+        ),
+
+        SizedBox(height: 20,),
+
+        Row(
+          children: [
+            InfoCard(
+              title: "Cross Branding",
+              count: documentsCount,
+              imagePath: "assets/images/crossbranding.png",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => CrossBrandingHome()),
+                );
+              },
+            ),
+            const SizedBox(width: 15),
+            InfoCard(
+              title: "Travel Portal",
+              count: productsCount,
+              imagePath: "assets/images/travelportal.png",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => TravelListScreen()),
+                );
+              },
+            ),
+          ],
+        ),
+        SizedBox(height: 20,),
+
+        Row(
+          children: [
+            InfoCard(
+              title: "Financial Support",
+              count: documentsCount,
+              imagePath: "assets/images/financesupport.png",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => FinancialSupportScreenList()),
+                );
+              },
+            ),
+            const SizedBox(width: 15),
+            InfoCard(
+              title: "Legal Support",
+              count: productsCount,
+              imagePath: "assets/images/legalsupport.png",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => LegalSupportListScreen()),
+                );
+              },
+            ),
+          ],
+        ),
+        SizedBox(height: 20,),
+
+
+        Row(
+          children: [
+            InfoCard(
+              title: "Billing Software",
+              count: documentsCount,
+              imagePath: "assets/images/billing.png",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => BillingSoftwareScreen()),
+                );
+              },
+            ),
+
+          ],
+        ),
+
+
+
+      ],
+    );
+  }
+}
+
+class InfoCard extends StatelessWidget {
+  final String title;
+  final int count;
+  final String imagePath;
+  final VoidCallback onTap;
+
+  const InfoCard({
+    Key? key,
+    required this.title,
+    required this.count,
+    required this.imagePath,
+    required this.onTap,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.grey.withOpacity(0.3),
+                blurRadius: 6,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          padding:  EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Image.asset(
+                imagePath,
+                height: 50,
+                width: 50,
+                fit: BoxFit.cover,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w400),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '$count Items',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: Colors.grey,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+

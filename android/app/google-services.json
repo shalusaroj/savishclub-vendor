@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "429487185236",
+    "project_id": "savieshclubvendor",
+    "storage_bucket": "savieshclubvendor.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:429487185236:android:8220cec5a849f7fb58fcc1",
+        "android_client_info": {
+          "package_name": "com.savieshclub.vendor"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDjE8hCWicn3udW7qrBhtOYpbff4Che8Ow"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

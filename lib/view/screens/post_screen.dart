@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/Seo_screen.dart';
 import 'package:savishclub_vendor/view/screens/dashbord.dart';
+import 'package:savishclub_vendor/view/screens/upload_document.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PostScreen extends StatefulWidget {
   final int? postId;
@@ -64,6 +66,18 @@ class _PostScreenState extends State<PostScreen> {
       return;
     }
 
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? vendorId = prefs.getString('vendor_id');
+
+    print('Retrieved Vendor ID from SharedPreferences: $vendorId');
+
+    if (vendorId == null || vendorId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+      );
+      return;
+    }
+
     // Show loader while uploading
     setState(() {
       _isLoading = true;
@@ -78,7 +92,7 @@ class _PostScreenState extends State<PostScreen> {
     imageUrl = imageUrl ?? '';
 
     var requestBody = jsonEncode({
-      "user_id": 127,
+      "user_id": vendorId,
       "title": "My First Post",
       "content": comment.isEmpty ? "" : comment,
       "media_url": imageUrl,  // Use the image URL if available
@@ -237,22 +251,31 @@ class _PostScreenState extends State<PostScreen> {
     });
 
     try {
+      // Log original image size
+      int originalSize = image.lengthSync();
+      print("Original Image Size: \${originalSize / 1024} KB");
+
+      // Compress the image
+      File compressedFile = await ImageCompressor.compressImage(image);
+
+      // Log compressed image size
+      int compressedSize = compressedFile.lengthSync();
+      print("Compressed Image Size: \${compressedSize / 1024} KB");
+
       var uri = Uri.parse('https://www.savieshclub.com/restapi/vendor/image.php');
       var request = http.MultipartRequest('POST', uri)
         ..fields['folder'] = 'uploads'
-        ..files.add(await http.MultipartFile.fromPath('image', image.path));
+        ..files.add(await http.MultipartFile.fromPath('image', compressedFile.path));
 
       var response = await request.send();
+      var responseData = await response.stream.bytesToString();
+      var data = jsonDecode(responseData);
 
-      if (response.statusCode == 200) {
-        var responseData = await response.stream.bytesToString();
-        var data = jsonDecode(responseData);
-        if (data['status'] == 'success') {
-          return data['data']['url'];
-        }
+      if (data['status'] == 'success') {
+        return data['data']['url'];
       }
     } catch (e) {
-      print("Error: $e");
+      print("Error: \$e");
     } finally {
       setState(() {
         _isLoading = false;

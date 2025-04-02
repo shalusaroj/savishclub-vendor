@@ -6,15 +6,16 @@ import 'package:http/http.dart' as http; // For making the API call
 import 'package:image_picker/image_picker.dart';
 import 'package:savishclub_vendor/core/controller/SignupController.dart';
 import 'package:savishclub_vendor/view/screens/map_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-class AddressScreen extends StatefulWidget {
-  const AddressScreen({Key? key}) : super(key: key);
+class ShopProfileScreen extends StatefulWidget {
+  const ShopProfileScreen({Key? key}) : super(key: key);
 
   @override
-  State<AddressScreen> createState() => _AddressScreenState();
+  State<ShopProfileScreen> createState() => _AddressScreenState();
 }
 
-class _AddressScreenState extends State<AddressScreen> {
+class _AddressScreenState extends State<ShopProfileScreen> {
   File? _selectedImage;
   double profileCompletion = 0.0; // To track the progress
   File? _profileImage;
@@ -65,9 +66,18 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   Future<void> _getVendorData() async {
-    final String vendorId = '127'; // Vendor ID as per the curl command
 
-    // Show a loading indicator while fetching data
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? vendorId = prefs.getString('vendor_id');
+
+    print('Retrieved Vendor ID from SharedPreferences: $vendorId');
+
+    if (vendorId == null || vendorId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+      );
+      return;
+    }
 
 
     try {
@@ -172,27 +182,22 @@ class _AddressScreenState extends State<AddressScreen> {
       setState(() {
         if (isProfile) {
           _profileImage = File(pickedFile.path);
-
-
         } else {
           _logoImage = File(pickedFile.path);
         }
       });
 
-      // Now upload the selected image to the server
-      String? imageUrl = await _uploadImage(isProfile ? _profileImage! : _logoImage!);
+      // Image upload karke URL store karein
+      String? imageUrl = await _uploadImage(File(pickedFile.path));
 
-      // Save the URL to the respective variable based on the isProfile flag
       if (imageUrl != null) {
-        if (isProfile) {
-          // Save the profile image URL
-          _profileImageUrl = imageUrl;
-          print("imageUrl::" +_profileImageUrl!);
-        } else {
-          // Save the logo image URL
-          _logoImageUrl = imageUrl;
-          print("imageUrl::" +_logoImageUrl!);
-        }
+        setState(() {
+          if (isProfile) {
+            _profileImageUrl = imageUrl;
+          } else {
+            _logoImageUrl = imageUrl;
+          }
+        });
       } else {
         print("Image upload failed.");
       }
@@ -230,11 +235,24 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   Future<void> _updateVendorData() async {
+
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? vendorId = prefs.getString('vendor_id');
+
+    print('Retrieved Vendor ID from SharedPreferences: $vendorId');
+
+    if (vendorId == null || vendorId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+      );
+      return;
+    }
+
     final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/vendor.php';
 
     // Prepare the data to be sent as JSON
     Map<String, dynamic> data = {
-      "id": 127,
+      "id": vendorId,
       "name": nameController.text,
       "email": emailController.text,
       "phone": phoneController.text,
@@ -295,6 +313,7 @@ class _AddressScreenState extends State<AddressScreen> {
       print("Error updating vendor data: $e");
     }
   }
+
 
 
   void _openMapDialog(BuildContext context) {
@@ -407,10 +426,13 @@ class _AddressScreenState extends State<AddressScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _buildImagePicker("Shop Image", _profileImage, true,_profileImageUrl),
-                  _buildImagePicker("Logo", _logoImage, false,_logoImageUrl),
+                  _buildImagePicker("Shop Image", _profileImage, true, _profileImageUrl),  // Profile ke liye true
+                  _buildImagePicker("Logo", _logoImage, false, _logoImageUrl), // Logo ke liye false
                 ],
               ),
+
+
+
               SizedBox(height: 20),
 
 
@@ -455,12 +477,16 @@ class _AddressScreenState extends State<AddressScreen> {
                 ),
               ),
 
+              SizedBox(height: 15,),
 
-              _buildSaveButton(),
+
+
             ],
           ),
         ),
       ),
+      bottomNavigationBar:  _buildSaveButton(),
+
     );
   }
 
@@ -556,24 +582,27 @@ class _AddressScreenState extends State<AddressScreen> {
   Widget _buildSaveButton() {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      child: SizedBox(
-        width: double.infinity,
-        height: 60,
-        child: ElevatedButton(
-          onPressed: _updateVendorData,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFF7871B),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 14.0,right: 14,top: 4,bottom: 4),
+        child: SizedBox(
+          width: double.infinity,
+          height: 60,
+          child: ElevatedButton(
+            onPressed: _updateVendorData,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFF7871B),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(6),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 16),
             ),
-            padding: const EdgeInsets.symmetric(vertical: 16),
-          ),
-          child: Text(
-            'Update Profile',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
+            child: Text(
+              'Update Profile',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
             ),
           ),
         ),
@@ -581,7 +610,7 @@ class _AddressScreenState extends State<AddressScreen> {
     );
   }
 
-  Widget _buildImagePicker(String label, File? imageFile, bool isProfile, String? imageUrl) {
+  Widget _buildImagePicker(String title, File? imageFile, bool isProfile, String? imageUrl) {
     return Column(
       children: [
         Stack(
@@ -591,7 +620,7 @@ class _AddressScreenState extends State<AddressScreen> {
                 ? GestureDetector(
               onTap: () {
                 // Trigger image picker here
-                _pickImage(isProfile ? ImageSource.gallery : ImageSource.camera, isProfile);
+                _showImageSourceDialog(isProfile);
               },
               child: CircleAvatar(
                 radius: 50,
@@ -601,12 +630,15 @@ class _AddressScreenState extends State<AddressScreen> {
                 : GestureDetector(
               onTap: () {
                 // Trigger image picker here
-                _pickImage(isProfile ? ImageSource.gallery : ImageSource.camera, isProfile);
+                _showImageSourceDialog(isProfile);
               },
               child: CircleAvatar(
-                radius: 50,
-                backgroundColor: Colors.grey[300], // Default color when no image
-                child: Icon(Icons.add_a_photo, size: 30), // Add image icon
+                radius: 40,
+                backgroundImage: imageFile != null
+                    ? FileImage(imageFile)
+                    : (imageUrl != null && imageUrl.isNotEmpty
+                    ? NetworkImage(imageUrl)
+                    : AssetImage('assets/placeholder.png')) as ImageProvider,
               ),
             ),
             // Positioned edit icon to the bottom right of the image
@@ -617,7 +649,7 @@ class _AddressScreenState extends State<AddressScreen> {
                 child: GestureDetector(
                   onTap: () {
                     // Trigger image picker here
-                    _pickImage(isProfile ? ImageSource.gallery : ImageSource.camera, isProfile);
+                    _showImageSourceDialog(isProfile);
                   },
                   child: CircleAvatar(
                     radius: 18,
@@ -629,7 +661,7 @@ class _AddressScreenState extends State<AddressScreen> {
           ],
         ),
         SizedBox(height: 10),
-        Text(label),
+        Text(title, style: TextStyle(fontSize: 14)),
       ],
     );
   }

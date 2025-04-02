@@ -1,4 +1,4 @@
-package com.savishclub.vendor.savishclub_vendor
+package com.savieshclub.vendor
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -2,6 +2,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/post_screen.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
+
 
 class InstagramPage extends StatefulWidget {
   @override
@@ -20,8 +25,24 @@ class _InstagramPageState extends State<InstagramPage> {
   }
 
 
+
+
+
   Future<void> _fetchPosts() async {
-    var url = Uri.parse('https://www.savieshclub.com/restapi/vendor/getUserPosts.php?user_id=127');
+
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? vendorId = prefs.getString('vendor_id');
+
+    print('Retrieved Vendor ID from SharedPreferences: $vendorId');
+
+    if (vendorId == null || vendorId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+      );
+      return;
+    }
+
+    var url = Uri.parse('https://www.savieshclub.com/restapi/vendor/getUserPosts.php?user_id=$vendorId');
 
     // Print the URL being requested (the request body for GET is usually part of the URL)
     print("Request URL: $url");
@@ -52,16 +73,14 @@ class _InstagramPageState extends State<InstagramPage> {
 
   @override
   Widget build(BuildContext context) {
+
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.black,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, size: 25, color: Colors.white),
-          onPressed: () {
-            Navigator.pop(context); // Navigate back to the previous screen
-          },
-        ),
-        title: Text("Posts & Events", style: TextStyle(fontSize: 17, color: Colors.white)),
+
+        title: Center(
+            child: Text("Posts & Events", style: TextStyle(fontSize: 17, color: Colors.white))),
       ),
       body: posts.isEmpty
           ? Center(child: CircularProgressIndicator()) // Show loading indicator if no posts
@@ -126,6 +145,28 @@ class InstagramPost extends StatelessWidget {
     required this.mediaUrl,
     required this.postType,
   });
+
+  void _sharePost() async {
+    String shareText = "$title\n\n$content\n\nCheck this out!";
+
+    if (mediaUrl.isNotEmpty) {
+      try {
+        final response = await http.get(Uri.parse(mediaUrl));
+        final tempDir = await getTemporaryDirectory();
+        final file = File('${tempDir.path}/shared_image.jpg');
+        await file.writeAsBytes(response.bodyBytes);
+
+        XFile sharedFile = XFile(file.path);
+        Share.shareXFiles([sharedFile], text: shareText);
+      } catch (e) {
+        print("Error downloading image: $e");
+        Share.share("$shareText\n$mediaUrl");
+      }
+    } else {
+      Share.share(shareText);
+    }
+  }
+
 
   Future<void> deletePost(int postId, int userId) async {
     final String url = 'https://www.savieshclub.com/restapi/vendor/deletePost.php';
@@ -295,7 +336,9 @@ class InstagramPost extends StatelessWidget {
               ),
               IconButton(
                 icon: Icon(Icons.share_sharp),
-                onPressed: () {},
+                onPressed: () {
+                  _sharePost();
+                },
               ),
             ],
           ),

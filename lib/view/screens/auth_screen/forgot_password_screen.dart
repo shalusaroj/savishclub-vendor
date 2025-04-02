@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/auth_screen/login_screen.dart';
 import 'package:savishclub_vendor/view/screens/auth_screen/otp_screen.dart';
 import 'package:savishclub_vendor/view/screens/auth_screen/sinup_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({Key? key}) : super(key: key);
@@ -99,6 +100,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         print('Response: $data'); // Debugging output
 
         if (data['message'] == 'OTP sent to your email') {
+          // ✅ Save email in SharedPreferences
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('saved_email', email);
+
           // Show success dialog
           showDialog(
             context: context,
@@ -134,7 +139,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => OtpScreen(), // Pass email to OTP screen
+                            builder: (context) => OtpScreen(), // Navigate to OTP screen
                           ),
                         );
                       },

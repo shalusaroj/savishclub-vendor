@@ -5,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:savishclub_vendor/view/screens/Premium.dart';
 import 'package:savishclub_vendor/view/screens/about_us.dart';
 import 'package:savishclub_vendor/view/screens/account_screen/account_screen.dart';
-import 'package:savishclub_vendor/view/screens/address_screen.dart';
+import 'package:savishclub_vendor/view/screens/shop_profile.dart';
 import 'package:savishclub_vendor/view/screens/auth_screen/login_screen.dart';
 import 'package:savishclub_vendor/view/screens/transaction_screen.dart';
 import 'package:share_plus/share_plus.dart';
@@ -22,27 +22,25 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   File? _selectedImage;
+  String? _savedEmail;
 
-  Future<void> _pickImage() async {
-    try {
-      final ImagePicker picker = ImagePicker();
-      final XFile? image = await picker.pickImage(source: ImageSource.gallery);
-      if (image != null) {
-        setState(() {
-          _selectedImage = File(image.path);
-        });
-      }
-    } catch (e) {
-      // Handle any errors during image selection
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error picking image: $e')),
-      );
-    }
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedEmail();
+  }
+
+  Future<void> _loadSavedEmail() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _savedEmail = prefs.getString('email') ?? 'No email found';
+    });
   }
 
   Future<void> _logout() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('token'); // Clear only the token from SharedPreferences
+    await prefs.remove('email'); // Clear only the token from SharedPreferences
+    await prefs.remove('password');
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (context) => const AuthLoginScreen()),
@@ -71,20 +69,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   SizedBox(height: screenHeight * 0.3), // Adjust the height based on screen size
                   Center(
                     child: Text(
-                      "John Doe", // Replace with dynamic username
+                      _savedEmail ?? 'Loading...', // Display saved email dynamically
                       style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        fontFamily: 'Poppins',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Center(
-                    child: Text(
-                      "test9@gmail.com", // Replace with dynamic email
-                      style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 16,
                         fontWeight: FontWeight.w500,
                         fontFamily: 'Poppins',
                         color: Colors.grey,
@@ -143,7 +130,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           print("Tapped!");  // Debugging the onTap
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (context) => AddressScreen()),
+                            MaterialPageRoute(builder: (context) => ShopProfileScreen()),
                           );
                         },
                         child: Padding(
@@ -412,38 +399,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
                           colors: [
-                            Colors.white, // Bottom half white
-                            Colors.grey, // Top half grey
+                            Colors.black, // Bottom half white
+                            Colors.black, // Top half grey
                           ],
                           begin: Alignment.bottomCenter,
                           end: Alignment.topCenter,
                         ),
                         borderRadius: BorderRadius.circular(60), // Makes it a circle
                       ),
-                      child: CircleAvatar(
-                        radius: 60,
-                        backgroundImage: _selectedImage != null
-                            ? FileImage(_selectedImage!) as ImageProvider
-                            : const AssetImage('assets/images/profileimge.png'),
+                      child:Padding(
+                        padding: const EdgeInsets.all(10.0),
+                        child: Image.asset('assets/images/logo.png'),
                       ),
+
                     ),
                     // Camera Icon on the Circle Avatar
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: GestureDetector(
-                        onTap: _pickImage,
-                        child: const CircleAvatar(
-                          radius: 18,
-                          backgroundColor: Color(0xFFF7871B),
-                          child: Icon(
-                            Icons.camera_alt,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),

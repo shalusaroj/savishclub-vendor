@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -38,11 +39,15 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
         context: context,
         barrierDismissible: false,
         builder: (BuildContext context) {
-          return Center(
+          return const Center(
             child: CircularProgressIndicator(),
           );
         },
       );
+
+      // Get FCM Device Token (Device ID)
+      String? fcmToken = await FirebaseMessaging.instance.getToken();
+      print('FCM Token: $fcmToken'); // Debugging output
 
       final response = await http.post(
         Uri.parse('https://www.savieshclub.com/restapi/vendor/login.php'),
@@ -50,6 +55,7 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
         body: json.encode({
           'email': email,
           'password': password,
+          'device_id': fcmToken,  // Send device ID to server
         }),
       );
 
@@ -59,115 +65,70 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
         final Map<String, dynamic> data = json.decode(response.body);
         print('Response Body: $data'); // Debugging output
 
-        if (data['status'] == 'error' && data['message'] == 'No user found with this email') {
-          // Show the "No user found" dialog
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (BuildContext context) {
-              Future.delayed(const Duration(seconds: 2), () {
-                Navigator.of(context).pop();
-              });
-              return AlertDialog(
-                backgroundColor: Colors.redAccent,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                contentPadding: EdgeInsets.all(16),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 50,
-                      color: Colors.white,
-                    ),
-                    SizedBox(height: 12),
-                    Text(
-                      'Oops! User not registered.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Please check your credentials or register first.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
-        } else if (data['status'] == 'error' && data['message'] == 'Invalid password') {
-          // Show the "Invalid password" dialog
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (BuildContext context) {
-              Future.delayed(const Duration(seconds: 2), () {
-                Navigator.of(context).pop();
-              });
-              return AlertDialog(
-                backgroundColor: Colors.black45, // Dark background for emphasis
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                content: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: 50,
-                      color: Colors.white,
-                    ),
-                    SizedBox(height: 10),
-                    Text(
-                      'Oops! Your password is incorrect.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    SizedBox(height: 10),
-                    Text(
-                      'Please Forgot Password.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
+        if (data['status'] == 'error') {
+          _showErrorDialog(data['message']);
         } else if (data['message'] == 'Login successful') {
-          // Handle successful login
+          // Extract vendor_id and convert to string
+          String vendorId = data['vendor_id'].toString();
+          print('Vendor ID: $vendorId'); // Debugging output
+
+          // Show success dialog
           _showLoginSuccessDialog();
 
-          // Save email, password, and token if needed
+          // Save login details & FCM token in SharedPreferences
           SharedPreferences prefs = await SharedPreferences.getInstance();
-          prefs.setString('email', email); // Save email
-          prefs.setString('password', password); // Save password
-          }
+          prefs.setString('email', email);
+          prefs.setString('password', password);
+          prefs.setString('vendor_id', vendorId);
+          prefs.setString('fcm_token', fcmToken ?? '');
+        }
       } else {
-        // Handle other response errors here (if needed)
+        print('Error: ${response.statusCode}');
       }
     } catch (e) {
-      // Handle network or parsing errors here
+      print('Exception: $e');
     }
   }
+
+// Show Error Dialog
+  void _showErrorDialog(String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        Future.delayed(const Duration(seconds: 2), () {
+          Navigator.of(context).pop();
+        });
+        return AlertDialog(
+          backgroundColor: Colors.redAccent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                size: 50,
+                color: Colors.white,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
 
 
   void _showLoginSuccessDialog() {
