@@ -34,7 +34,7 @@ class AppRoutes {
       case splash:
         return MaterialPageRoute(builder: (_) => SplashScreen());
       case welcome:
-        return MaterialPageRoute(builder: (_) => AuthWelcomeScreen());
+        return MaterialPageRoute(builder: (_) => Welcome());
       case signup:
         return MaterialPageRoute(builder: (_) => SinupScreen());
       case resetPassword:

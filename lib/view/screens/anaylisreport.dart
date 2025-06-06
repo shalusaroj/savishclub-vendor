@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/backbutton.dart';
+import '../../widgets/coloors.dart';
+
 
 class AnaylisreportScreen extends StatefulWidget {
 
@@ -13,17 +16,17 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
   bool isLoading = true;
 
   final List<Color> containerColors = [
-    Color(0xFF31859D),
-    Color(0xFF7757FA),
-    Color(0xFF2C74AF),
-    Color(0xFFFE7549),
+    Color(0xFF384447),
+    Color(0xFF3D3851),
+    Color(0xFF293843),
+    Color(0xFF473833),
   ];
 
   final List<Color> smallContainerColors = [
-    Color(0xFF459BB4),
-    Color(0xFF8E73FE),
-    Color(0xFF408DC2),
-    Color(0xFFFE906A),
+    Color(0xFF345059),
+    Color(0xFF3C3461),
+    Color(0xFF405667),
+    Color(0xFF61392D),
   ];
 
   //List<int> monthlyOrders = List.filled(6, 0); // Sales count for the last 6 months
@@ -42,34 +45,44 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[100],
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, size: 28, color: Colors.white),
-          onPressed: () {
-            Navigator.pop(context);
-          },
-        ),        title: Text(
-          "Analytics Report",
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w400,
-            color: Colors.white,
-          ),
-        ),
-      ),
+      backgroundColor: Colors.black,
       body: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 20),
-              const Text(
-                'Overview',
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w400),
+
+              const SizedBox(height: 60),
+              Row(
+                children: [
+                  BackButtonWidget(),
+                  const SizedBox(width: 40),
+                  const Text(
+                    'Analytics Report',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFEEB89),
+                      fontSize: 20,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 30),
+               Padding(
+                 padding: const EdgeInsets.only(left: 8.0,right: 8),
+                 child: Text(
+                  'Overview',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 21,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
+                               ),
+               ),
               const SizedBox(height: 20),
               GridView.builder(
                 shrinkWrap: true,
@@ -139,7 +152,12 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
                 children: [
                   Text(
                     'Sales Report',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600,color: Colors.black),
+                    style: TextStyle(
+                      color: const Color(0xFF999999) /* light-grey */,
+                      fontSize: 17,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
 
                   Container(
@@ -156,7 +174,7 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
                             width: 10,
                             height: 10,
                             decoration: BoxDecoration(
-                              color: Color(0xFFFE906A),
+                              color:     Color(0xFF61392D),
                               borderRadius: BorderRadius.circular(3),
                             ),
                           ),
@@ -186,7 +204,7 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
                             width: 10,
                             height: 10,
                             decoration: BoxDecoration(
-                              color: Color(0xFF2C74AF),
+                              color:  Color(0xFF405667),
                               borderRadius: BorderRadius.circular(3),
                             ),
                           ),
@@ -212,11 +230,18 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
               Container(
                 height: 200,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.charcoal,      // Replace with Color(0xFF2C2C2E) if not defined
+                      AppColors.charcoalDark,  // Replace with Color(0xFF1C1C1E) if not defined
+                    ],
+                  ),
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.grey.withOpacity(0.3),
+                      color: Colors.black.withOpacity(0.2),
                       blurRadius: 6,
                       offset: const Offset(0, 3),
                     ),
@@ -230,25 +255,30 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
                         child: monthlyOrders.isNotEmpty && monthlyOrdersBlue.isNotEmpty
                             ? CustomPaint(
                           painter: GraphPainter(
-                              monthlyOrders: monthlyOrders,
-                              monthlyOrdersBlue: monthlyOrdersBlue),
+                            monthlyOrders: monthlyOrders,
+                            monthlyOrdersBlue: monthlyOrdersBlue,
+                          ),
                           child: Container(),
                         )
-                            : Center(child: CircularProgressIndicator()), // Show loader if data isn't ready
+                            : Center(child: CircularProgressIndicator()),
                       ),
                       const SizedBox(height: 10),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: lastSixMonthLabels.isNotEmpty
                             ? lastSixMonthLabels.map((month) {
-                          return Text(month, style: const TextStyle(color: Colors.grey));
+                          return Text(
+                            month,
+                            style: const TextStyle(color: Colors.white70), // Adjusted for dark background
+                          );
                         }).toList()
-                            : [Text("No Data")], // Prevents crash if labels are empty
+                            : [Text("No Data", style: TextStyle(color: Colors.white70))],
                       ),
                     ],
                   ),
                 ),
               ),
+
             ],
           ),
         ),
@@ -271,8 +301,8 @@ class GraphPainter extends CustomPainter {
     final Paint backgroundPaint = Paint()
       ..shader = LinearGradient(
         colors: [
-          Color(0xFFF6F4F3),
-          Color(0xFFF8E3CE),
+          Color(0x198A8989),
+          Color(0xFF784D0E),
         ],
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,

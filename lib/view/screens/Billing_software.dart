@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/billing_Customer.dart';
-import 'package:savishclub_vendor/view/screens/my_orders.dart';
-import 'package:savishclub_vendor/view/screens/order_details.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/SearchFieldWidget.dart';
+import '../../widgets/coloors.dart';
+import '../../widgets/empty_state_widget.dart';
 
 
 class BillingSoftwareScreen extends StatefulWidget {
@@ -34,23 +36,45 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
   @override
   void initState() {
     super.initState();
-    searchController.addListener(() {
-      fetchSearchResults(searchController.text);
-    });
 
+    print('🚀 initState has been triggered');
+
+    print('🔁 initState: Calling fetchSearchResults with empty query');
+
+    // ✅ Call API immediately on screen open
+    fetchSearchResults("%20");
+
+    // ✅ Listen for search input changes
+    searchController.addListener(() {
+      if (_debounce?.isActive ?? false) _debounce!.cancel();
+      _debounce = Timer(const Duration(milliseconds: 300), () {
+        print('🔁 SearchController listener triggered: ${searchController.text.trim()}');
+        fetchSearchResults(searchController.text.trim());
+      });
+    });
   }
 
   Future<void> fetchSearchResults(String query) async {
-    if (query.isEmpty) {
-      setState(() {
-        _filteredProducts = [];
-        _filteredServices = [];
-      });
-      print('Search query is empty, clearing lists.');
+    print('📡 fetchSearchResults called with query: "$query"');
+
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? vendorId = prefs.getString('vendor_id');
+
+    print('🟡 Retrieved Vendor ID: $vendorId');
+
+    if (vendorId == null || vendorId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+      );
       return;
     }
 
-    final url = Uri.parse('https://www.savieshclub.com/restapi/home/search.php?query=$query');
+    final url = Uri.parse(
+      'https://www.savieshclub.com/restapi/home/search.php?query=$query&vendorid=$vendorId',
+    );
+
+    print('🔵 Sending GET request to: $url');
+
     try {
       setState(() {
         _isLoading = true;
@@ -61,11 +85,11 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
         headers: {'Content-Type': 'application/json'},
       );
 
-      print("API Response Code: ${response.statusCode}");
+      print("🟢 API Response Code: ${response.statusCode}");
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        print('API Response Body: ${jsonEncode(data)}');
+        print('🟢 API Response Body: ${jsonEncode(data)}');
 
         setState(() {
           _filteredProducts = (data['data']['products'] as List?)?.map((productItem) {
@@ -92,18 +116,17 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
 
           _isLoading = false;
 
-          // ✅ Debugging: Print the lists
-          print("Filtered Products: ${jsonEncode(_filteredProducts)}");
-          print("Filtered Services: ${jsonEncode(_filteredServices)}");
+          print("✅ Filtered Products: ${jsonEncode(_filteredProducts)}");
+          print("✅ Filtered Services: ${jsonEncode(_filteredServices)}");
         });
       } else {
-        print('API Error: ${response.statusCode} - ${response.reasonPhrase}');
+        print('🔴 API Error: ${response.statusCode} - ${response.reasonPhrase}');
         setState(() {
           _isLoading = false;
         });
       }
     } catch (e) {
-      print('API Exception: $e');
+      print('🔴 API Exception: $e');
       setState(() {
         _isLoading = false;
       });
@@ -131,38 +154,63 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
 
   @override
   Widget build(BuildContext context) {
+    List<dynamic> searchResults = [..._filteredProducts, ..._filteredServices];
+
     return Scaffold(
+      backgroundColor: Colors.black,
       resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        title: const Text(
-          "Add Bill",
-          style: TextStyle(fontSize: 20, color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: Colors.black,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 15),
-            _buildSearchField(),
-            const SizedBox(height: 15),
-            // Wrap with Flexible instead of Expanded
-            Flexible(
-              child: _buildSearchResultsGrid(),
-            ),
-            const SizedBox(height: 25),
-            _buildBillingSection(),
-          ],
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 60),
+
+              Center(
+                child: Text(
+                  'Add Bill',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFFFEEB89),
+                    fontSize: 20,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 35),
+
+              SearchFieldWidget(
+                controller: searchController,
+                onChanged: (value) {
+                  if (value.isNotEmpty) {
+                    fetchSearchResults(value);
+                  }
+                },
+              ),
+
+              const SizedBox(height: 15),
+
+              // Results grid or empty message
+              Expanded(
+                child: _buildSearchResultsGrid(),
+              ),
+
+              const SizedBox(height: 30),
+
+              // Conditionally show billing section
+              if (searchResults.isNotEmpty)
+                _buildBillingSection(),
+
+            ],
+          ),
         ),
       ),
     );
   }
+
 
   void incrementQuantity(int index) {
     setState(() {
@@ -173,7 +221,7 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
 
   void decrementQuantity(int index) {
     setState(() {
-      if (items[index]["quantity"] > 1) {
+      if (items[index]["quantity"] > 0) {
         items[index]["quantity"]--;
         updateAmount(index);
       }
@@ -196,16 +244,21 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
   Widget _buildSearchResultsGrid() {
     List<dynamic> searchResults = [..._filteredProducts, ..._filteredServices];
 
+    print('🔍 Rendering grid with ${searchResults.length} items');
     return _isLoading
-        ? Center(child: CircularProgressIndicator())
+        ?  Center(child: CircularProgressIndicator())
         : searchResults.isEmpty
-        ? Center(child: Text("No results found"))
+        ? EmptyStateWidget(
+      imagePath: 'assets/images/kahtaempty.png',
+      message: 'No Active Product yet'
+
+    )
         : GridView.builder(
-      padding: const EdgeInsets.all(8.0),
+      padding: const EdgeInsets.all(12),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        crossAxisSpacing: 8.0,
-        mainAxisSpacing: 8.0,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
         childAspectRatio: 0.75,
       ),
       itemCount: searchResults.length,
@@ -223,189 +276,265 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
         int itemId = item['id'];
         String itemType = isProduct ? 'product' : 'service';
 
-        // Check if item is already in the cart
         bool isInCart = items.any((element) =>
         element['id'] == itemId && element['type'] == itemType);
 
         return GestureDetector(
           onTap: () {},
-          child: Stack(
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.white, width: 1.0),
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(8.0)),
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF303030),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 6,
+                  offset: const Offset(0, 4),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          image: DecorationImage(
-                            image: NetworkImage(imageUrl),
-                            fit: BoxFit.cover,
-                          ),
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(8.0)),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                    child: Image.network(
+                      imageUrl,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
-                          ),
-                          const SizedBox(height: 3),
-                          RichText(
-                            text: TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '₹$regularPrice ',
-                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.green),
-                                ),
-                                TextSpan(
-                                  text: ' ₹$discountPrice ',
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w400,
-                                    color: Colors.grey,
-                                    decoration: TextDecoration.lineThrough,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          if (!isInCart) // Hide button if item is in the cart
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed: () {
-                                  setState(() {
-                                    items.add({
-                                      'id': itemId,
-                                      'title': title,
-                                      'type': itemType, // Store if it's a product or service
-                                      'price': discountPrice,
-                                      'image': imageUrl,
-                                      'quantity': 1,
-                                      'amount': TextEditingController(text: discountPrice.toString()),
-                                      'nameController': TextEditingController(text: title),
-                                    });
-                                  });
-                                },
-                                child: Text("Add"),
+                      const SizedBox(height: 6),
+                      RichText(
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '₹$discountPrice ',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.greenAccent,
                               ),
                             ),
-                        ],
+                            TextSpan(
+                              text: '₹$regularPrice',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: Colors.grey,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      if (!isInCart)
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFD4AD55),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                items.add({
+                                  'id': itemId,
+                                  'title': title,
+                                  'type': itemType,
+                                  'price': discountPrice,
+                                  'image': imageUrl,
+                                  'quantity': 1,
+                                  'amount': TextEditingController(text: discountPrice.toString()),
+                                  'nameController': TextEditingController(text: title),
+                                });
+                              });
+                            },
+                            child: const Text(
+                              "Add",
+                              style: TextStyle(
+                                color: Colors.black,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
     );
   }
 
-  Widget _buildSearchField() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 5,
-            spreadRadius: 2,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: TextField(
-        controller: searchController,
-        onChanged: (value) {
-          if (value.isNotEmpty) {
-            fetchSearchResults(value);
-          }
-        },
-        decoration: InputDecoration(
-          labelText: "Search Item",
-          labelStyle: TextStyle(color: Colors.grey[700], fontWeight: FontWeight.w500),
-          prefixIcon: const Icon(Icons.search, color: Colors.black),
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide.none,
-          ),
-        ),
-      ),
-    );
-  }
 
   Widget _buildBillingSection() {
     return Column(
       children: [
-        _buildHeaderRow(),
-        Column(children: List.generate(items.length, (index) => _buildItemRow(index))),
-        _buildFooterButtons(),
+        _buildHeaderAndFooter(), // This now includes header, item rows, and buttons.
       ],
     );
   }
 
-  Widget _buildHeaderRow() {
+  Widget _buildHeaderAndFooter() {
     return Container(
       width: double.infinity,
-      height: 30,
-      color: Colors.orange,
-      alignment: Alignment.center,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: const [
-          Text("Item Name", style: TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold)),
-          Text("Quantity", style: TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold)),
-          Text("Amount", style: TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold)),
+      decoration: ShapeDecoration(
+        gradient: LinearGradient(
+          begin: Alignment(0.50, -1.64),
+          end: Alignment(0.50, 1.00),
+          colors: [
+            AppColors.charcoal,
+            AppColors.charcoalDark,
+          ],
+        ),
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(
+            width: 0.50,
+            color: Color(0x5BD4AD55),
+          ),
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+      child: Column(
+        children: [
+          const SizedBox(height: 15),
+
+          // 🧾 Header Row
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: SizedBox(
+              height: 48,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: const [
+                  Expanded(
+                    child: Text(
+                      "Item Name",
+                      style: TextStyle(
+                        color: Color(0x5BD4AD55),
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        "Quantity",
+                        style: TextStyle(
+                          color: Color(0x5BD4AD55),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        "Amount",
+                        style: TextStyle(
+                          color: Color(0x5BD4AD55),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const Divider(color: Color(0x5BD4AD55), height: 1),
+
+          // 🧱 Item Rows inside this container now
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Column(
+              children: List.generate(items.length, (index) => _buildItemRow(index)),
+            ),
+          ),
+
+          // 🧩 Footer Buttons at the bottom
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: SizedBox(
+              height: 50,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _buildFooterButton("Cancel"),
+                  const SizedBox(width: 10),
+                  _buildFooterButton("ADD CUSTOMER"),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 10),
         ],
       ),
     );
   }
+
 
   Widget _buildItemRow(int index) {
-    return Container(
-      color: Colors.grey[300],
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          _buildTextField(items[index]["nameController"], "Item Name", flex: 3, readOnly: true),
-          const SizedBox(width: 10),
-          _buildQuantityField(index),
-          const SizedBox(width: 10),
-          _buildTextField(items[index]["amount"], "Amount", flex: 2, readOnly: true),
-        ],
-      ),
+    return Row(
+      children: [
+        _buildTextField(items[index]["nameController"], "Item Name", flex: 3),
+        const SizedBox(width: 10),
+        _buildQuantityField(index),
+        const SizedBox(width: 10),
+        _buildTextField(items[index]["amount"], "Amount", flex: 2),
+      ],
     );
   }
 
-  Widget _buildTextField(TextEditingController controller, String label, {int flex = 1, bool readOnly = false}) {
+  Widget _buildTextField(TextEditingController controller, String label,
+      {int flex = 1, bool readOnly = false}) {
     return Expanded(
       flex: flex,
-      child: TextField(
-        controller: controller,
-        readOnly: readOnly,
-        decoration: InputDecoration(
-          labelText: label,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Container(
+        decoration: _inputDecorationGradient(),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: TextField(
+          controller: controller,
+          readOnly: readOnly,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            labelText: label,
+            labelStyle: const TextStyle(color: Colors.white70),
+            border: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          ),
         ),
       ),
     );
@@ -414,74 +543,109 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
   Widget _buildQuantityField(int index) {
     return Expanded(
       flex: 2,
-      child: TextField(
-        controller: TextEditingController(text: items[index]["quantity"].toString()),
-        keyboardType: TextInputType.number,
-        textAlign: TextAlign.center,
-        decoration: InputDecoration(
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          suffixIcon: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              GestureDetector(onTap: () => incrementQuantity(index), child: const Icon(Icons.arrow_drop_up, size: 25)),
-              GestureDetector(onTap: () => decrementQuantity(index), child: const Icon(Icons.arrow_drop_down, size: 25)),
-            ],
+      child: Container(
+        decoration: _inputDecorationGradient(),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: TextField(
+          controller: TextEditingController(
+            text: items[index]["quantity"].toString(),
           ),
+          keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            border: InputBorder.none,
+            suffixIcon: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                GestureDetector(
+                  onTap: () => incrementQuantity(index),
+                  child: const Icon(Icons.arrow_drop_up, size: 25, color: Colors.white),
+                ),
+                GestureDetector(
+                  onTap: () => decrementQuantity(index),
+                  child: const Icon(Icons.arrow_drop_down, size: 25, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+          onChanged: (value) {
+            setState(() {
+              items[index]["quantity"] = int.tryParse(value) ?? 1;
+              updateAmount(index);
+            });
+          },
         ),
-        onChanged: (value) {
-          setState(() {
-            items[index]["quantity"] = int.tryParse(value) ?? 1;
-            updateAmount(index);
-          });
-        },
-      ),
-    );
-  }
-
-  Widget _buildFooterButtons() {
-    return Container(
-      width: double.infinity,
-      height: 50,
-      color: Colors.orange,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          _buildFooterButton("Cancel"),
-          const SizedBox(width: 10),
-          _buildFooterButton("ADD CUSTOMER"),
-        ],
       ),
     );
   }
 
   Widget _buildFooterButton(String label) {
+    bool isCancel = label == "Cancel";
+    bool isGradientButton = label == "ADD CUSTOMER" || label == "ADD SUPPLIER";
+
     return GestureDetector(
       onTap: () {
         setState(() => activeButton = label);
 
         if (label == "ADD CUSTOMER") {
+          if (items.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text("Please add items to generate a bill"),
+                duration: Duration(seconds: 2),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+            return; // Stop navigation if no items
+          }
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => BillingCustomerScreen()), // Replace with your actual screen
+            MaterialPageRoute(builder: (context) => BillingCustomerScreen()),
           );
         }
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
-        decoration: BoxDecoration(
-          color: activeButton == label ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+        decoration: isGradientButton
+            ? BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFFB27B2B),
+              Color(0xFFFFEC8A),
+              Color(0xFFB37C2C),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(60),
+        )
+            : BoxDecoration(
+          color: Colors.transparent,
+          border: Border.all(color: Colors.red),
+          borderRadius: BorderRadius.circular(30),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
-            color: activeButton == label ? Colors.black : Colors.white,
+            color: isCancel ? Colors.red : Colors.black,
           ),
         ),
       ),
     );
   }
+
+  BoxDecoration _inputDecorationGradient() {
+    return BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [Color(0xFF424242), Color(0xFF303030)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: Color(0xFFB27B2B), width: 0.5),
+    );
+  }
+
 
 }

@@ -1,64 +1,92 @@
 import 'dart:convert';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
-import 'package:savishclub_vendor/view/screens/auth_screen/login_screen.dart';
-import 'package:savishclub_vendor/view/screens/auth_screen/otp_screen.dart';
-import 'package:savishclub_vendor/view/screens/auth_screen/sinup_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:savishclub_vendor/view/screens/auth_screen/otp_screen.dart';
+
+import '../../../widgets/backbutton.dart';
+import '../../../widgets/header_container.dart';
+import '../../../widgets/password_form_card.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({Key? key}) : super(key: key);
+  const ForgotPasswordScreen({super.key});
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
 }
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
-  final _emailController = TextEditingController();
+  final TextEditingController emailController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  bool isLoading = false; // Add a flag to show the loading state
 
   @override
   void dispose() {
-    _emailController.dispose();
+    emailController.dispose();
     super.dispose();
   }
 
-  void _showErrorDialog(String title, String message) {
+  void _showThemedDialog({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String message,
+    required String buttonText,
+    required VoidCallback onPressed,
+  }) {
     showDialog(
       context: context,
-      builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(20.0),
+      barrierDismissible: false,
+      builder: (_) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: ShapeDecoration(
+            color: const Color(0xFF101010),
+            shape: RoundedRectangleBorder(
+              side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x3F000000),
+                blurRadius: 4,
+                offset: Offset(0, 4),
+              )
+            ],
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.error_outline,
-                size: 80,
-                color: Colors.red,
-              ),
-              SizedBox(height: 20),
+              Icon(icon, size: 80, color: iconColor),
+              const SizedBox(height: 20),
               Text(
                 title,
-                style: TextStyle(
-                  fontSize: 16,
+                style: const TextStyle(
+                  fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Colors.red,
+                  color: Color(0xFFFEEB89),
                 ),
               ),
-              SizedBox(height: 10),
-              Text(message),
-              SizedBox(height: 20),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(
-                  'OK',
-                  style: TextStyle(color: Colors.blue),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                style: const TextStyle(color: Colors.white),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFEEB89),
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: onPressed,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Text(buttonText, style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ),
             ],
@@ -69,316 +97,152 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _sendOtp() async {
-    if (!_formKey.currentState!.validate()) {
-      return; // Form is not valid
-    }
+    if (!_formKey.currentState!.validate()) return;
 
-    final email = _emailController.text.trim();
+    setState(() {
+      isLoading = true; // Show loading indicator
+    });
+
+    final email = emailController.text.trim();
     const url = 'https://www.savieshclub.com/restapi/vendor/forgotpassword.php';
 
     try {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) {
-          return Center(
-            child: CircularProgressIndicator(),
-          );
-        },
-      );
-
       final response = await http.post(
         Uri.parse(url),
         headers: {'Content-Type': 'application/json'},
         body: json.encode({'email': email}),
       );
 
-      Navigator.of(context).pop(); // Close loading indicator
+      setState(() {
+        isLoading = false; // Hide loading indicator
+      });
+
+      print('OTP API Response: ${response.body}'); // ✅ Log response body
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        print('Response: $data'); // Debugging output
 
         if (data['message'] == 'OTP sent to your email') {
-          // ✅ Save email in SharedPreferences
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString('saved_email', email);
 
-          // Show success dialog
-          showDialog(
-            context: context,
-            builder: (context) => Dialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline,
-                      size: 80,
-                      color: Colors.green,
-                    ),
-                    SizedBox(height: 20),
-                    Text(
-                      'Success',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.green,
-                      ),
-                    ),
-                    SizedBox(height: 10),
-                    Text(data['message']), // Display server message
-                    SizedBox(height: 20),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.of(context).pop(); // Close the dialog
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => OtpScreen(), // Navigate to OTP screen
-                          ),
-                        );
-                      },
-                      child: Text(
-                        'Proceed',
-                        style: TextStyle(color: Colors.blue),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          _showThemedDialog(
+            icon: Icons.check_circle,
+            iconColor: Colors.green,
+            title: 'Success',
+            message: data['message'],
+            buttonText: 'Proceed',
+            onPressed: () {
+              Navigator.of(context).pop();
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const OtpScreen()),
+              );
+            },
           );
         } else {
-          // Handle other response messages
-          _showErrorDialog('Error', data['message']);
+          _showThemedDialog(
+            icon: Icons.error_outline,
+            iconColor: Colors.red,
+            title: 'Error',
+            message: data['message'],
+            buttonText: 'OK',
+            onPressed: () => Navigator.of(context).pop(),
+          );
         }
       } else {
-        _showErrorDialog('Error', 'Failed to send OTP. Please try again.');
+        _showThemedDialog(
+          icon: Icons.error_outline,
+          iconColor: Colors.red,
+          title: 'Error',
+          message: 'Failed to send OTP. Please try again.',
+          buttonText: 'OK',
+          onPressed: () => Navigator.of(context).pop(),
+        );
       }
     } catch (e) {
-      Navigator.of(context).pop(); // Close loading indicator
-      _showErrorDialog('Error', 'An error occurred: $e');
+      setState(() {
+        isLoading = false; // Hide loading indicator
+      });
+
+      _showThemedDialog(
+        icon: Icons.error_outline,
+        iconColor: Colors.red,
+        title: 'Error',
+        message: 'An error occurred: $e',
+        buttonText: 'OK',
+        onPressed: () => Navigator.of(context).pop(),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: constraints.maxHeight,
-              ),
-              child: IntrinsicHeight(
-                child: Stack(
-                  children: [
-                    // Background
-                    Image.asset(
-                      "assets/images/sinup.png",
-                      fit: BoxFit.cover,
-                      height: 550,
-                      width: MediaQuery.of(context).size.width,
-                    ),
-                    // Overlay Gradient
-                    Positioned.fill(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.black.withOpacity(0.6),
-                              Colors.black.withOpacity(0.3),
-                            ],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Back Button
-                    Positioned(
-                      top: MediaQuery.of(context).padding.top + 16,
+      resizeToAvoidBottomInset: false,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: Image.asset(
+              'assets/images/Login.png',
+              fit: BoxFit.cover,
+            ),
+          ),
+          GestureDetector(
+            onTap: () => FocusScope.of(context).unfocus(),
+            child: SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    reverse: true, // ✅ ensures focus fields stay visible
+                    padding: EdgeInsets.only(
                       left: 16,
-                      child: IconButton(
-                        onPressed: () {
-                          Navigator.pop(context);
-                        },
-                        icon: const Icon(
-                          Icons.arrow_back,
-                          color: Colors.white,
-                          size: 28,
-                        ),
-                      ),
+                      right: 16,
+                      top: 42,
+                      bottom: MediaQuery.of(context).viewInsets.bottom,
                     ),
-                    Positioned(
-                      top: MediaQuery.of(context).padding.top + 25,
-                      left: 120,
-                      child: Text(
-                        'Recovery'.tr,
-                        style: TextStyle(
-                          fontSize: 18,
-                          color: Colors.white,
-                          fontFamily: 'Poppins',
-                          fontWeight: FontWeight.w500,
-                        ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
                       ),
-                    ),
-                    // Bottom Login Form
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.only(
-                            topLeft: Radius.circular(22),
-                            topRight: Radius.circular(22),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black26,
-                              blurRadius: 10,
-                              offset: Offset(0, -3),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Center(
+                              child: Image.asset(
+                                'assets/images/logo.png',
+                                width: 120,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                const LoginHeaderContainer(title: 'Forgot Password'),
+                                PasswordFormCard(
+                                  emailController: emailController,
+                                  onSubmit: _sendOtp,
+                                  formKey: _formKey, // ✅ Pass the formKey here
+                                ),
+                                if (isLoading)
+                                  Center(
+                                    child: CircularProgressIndicator(
+                                      valueColor: AlwaysStoppedAnimation<Color>(Colors.yellow),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ],
                         ),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Center(
-                                child: Text(
-                                  'Recovery1'.tr,
-                                  style: TextStyle(
-                                    fontSize: 23,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.black,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 7),
-                              Text(
-                                "Recovery2".tr,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  color: Colors.grey,
-                                  fontFamily: 'Poppins',
-                                  fontWeight: FontWeight.w400,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 24),
-                              TextFormField(
-                                controller: _emailController,
-                                keyboardType: TextInputType.emailAddress,
-                                decoration: InputDecoration(
-                                  labelText: 'labelTextauth'.tr,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide: const BorderSide(
-                                      color: Colors.grey,
-                                      width: 0.5,
-                                    ),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide: const BorderSide(
-                                      color: Colors.grey,
-                                      width: 0.5,
-                                    ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide: const BorderSide(
-                                      color: Colors.orange,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  filled: true,
-                                  fillColor: Colors.grey[100],
-                                  prefixIcon: const Icon(Icons.email_outlined),
-                                ),
-                                validator: (value) {
-                                  if (value == null || value.isEmpty) {
-                                    return 'Please enter your email';
-                                  }
-                                  if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(value)) {
-                                    return 'Please enter a valid email address';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 55),
-                              ElevatedButton(
-                                onPressed: _sendOtp, // Call the API function
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFFF7871B),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(vertical: 16),
-                                ),
-                                child: Text(
-                                  'Recovery3'.tr,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              // Register Prompt
-                              Center(
-                                child: RichText(
-                                  text: TextSpan(
-                                    text: "notaccount".tr,
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      color: Colors.black,
-                                    ),
-                                    children: [
-                                      TextSpan(
-                                        text: 'SignUp'.tr,
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          color: Colors.blue,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                        recognizer: TapGestureRecognizer()
-                                          ..onTap = () {
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (context) => SinupScreen(),
-                                              ),
-                                            );
-                                          },
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 35),
-                            ],
-                          ),
-                        ),
                       ),
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }

@@ -6,6 +6,13 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:savishclub_vendor/view/screens/my_orders.dart';
 
+import '../../widgets/InputDecoration.dart';
+import '../../widgets/PhoneInputField.dart';
+import '../../widgets/backbutton.dart';
+import '../../widgets/coloors.dart';
+import '../../widgets/sharedContainerDecoration.dart';
+import '../../widgets/state_city_selector.dart';
+
 
 class BillingCustomerScreen extends StatefulWidget {
 
@@ -25,28 +32,29 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
   TextEditingController _address1Controller = TextEditingController();
   TextEditingController _address2Controller = TextEditingController();
   TextEditingController _pincodeController = TextEditingController();
-  TextEditingController _cityController = TextEditingController();
-  TextEditingController _stateController = TextEditingController();
   TextEditingController _emailController = TextEditingController();
   TextEditingController _dobController = TextEditingController();
-
 
 
   String _selectedGender = "MALE"; // Default selection
   bool _showGstinFields = false; // Controls visibility of additional fields
   bool _isShippingSameAsBilling = false; // Tracks checkbox state
   bool isLoading = false; // For state dropdown loader
-  List<dynamic> states = [];
+  List<Map<String, dynamic>> states = [];
+
 
   String? _selectedState; // To hold the selected state
   int? _selectedStateId; // To hold the state ID
   String? _selectedCity; // To hold the selected city
   bool _isFetching = false; // To prevent multiple API calls
+  int? _selectedCityId;
 
   List<Map<String, dynamic>> cities = []; // List to hold city data
   bool isCityLoading = false; // City loading state
   bool isSubmitting = false;
   DateTime? _selectedDate;
+  final _formKey = GlobalKey<FormState>();
+
 
 
   FocusNode _focusNode = FocusNode();
@@ -129,12 +137,6 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
     super.dispose();
   }
 
-  void _onPhoneNumberChanged() {
-    if (_phoneController.text.length == 10) {
-      _fetchUserByPhone(_phoneController.text);
-    }
-  }
-
   Future<void> _fetchUserByPhone(String phoneNumber) async {
     if (_isFetching) return;
 
@@ -203,6 +205,14 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
   }
 
   Future<void> _addCustomer() async {
+    // ✅ Validate form before submission
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill all required field valid.')),
+      );
+      return; // 🔴 Stop if form is invalid
+    }
+
     setState(() {
       isSubmitting = true; // Show loading indicator
     });
@@ -238,17 +248,22 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
       final Map<String, dynamic> responseData = jsonDecode(response.body);
 
       if (response.statusCode == 200 && responseData["status"] == "success") {
-        // ✅ Show the pop-up when customer is added successfully
-        _showPaymentDialog();
+        _showPaymentDialog(); // ✅ Success
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Failed to add customer: ${responseData['message']}"), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text("Failed to add customer: ${responseData['message']}"),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } catch (e) {
       print('❌ Error: $e');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Something went wrong!"), backgroundColor: Colors.red),
+        const SnackBar(
+          content: Text("Something went wrong!"),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       setState(() {
@@ -263,6 +278,20 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
       initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(1900),
       lastDate: DateTime.now(),
+      builder: (BuildContext context, Widget? child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: ColorScheme.dark(
+              primary: Colors.orange,     // header background color
+              onPrimary: Colors.black,    // header text color
+              surface: Colors.black,      // background color
+              onSurface: Colors.orange,   // text color for dates
+            ),
+            dialogBackgroundColor: Colors.black,
+          ),
+          child: child!,
+        );
+      },
     );
     if (picked != null && picked != _selectedDate) {
       setState(() {
@@ -270,57 +299,6 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
         _dobController.text = DateFormat('yyyy-MM-dd').format(picked);
       });
     }
-  }
-
-  Widget _buildStateDropdown() {
-    return DropdownButtonFormField<int>(
-      value: _selectedStateId, // This should be nullable
-      decoration: InputDecoration(
-        labelText: "Select State",
-        border: OutlineInputBorder(),
-      ),
-      onChanged: (int? newValue) {
-        if (newValue != null) {
-          setState(() {
-            _selectedStateId = newValue;
-            _selectedState = states.firstWhere(
-                    (state) => state['id'] == newValue,
-                orElse: () => {'name': ''})['name'];
-
-            fetchCities(newValue);
-          });
-        }
-      },
-      items: states.map((state) {
-        return DropdownMenuItem<int>(
-          value: state['id'],
-          child: Text(state['name']),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildCityDropdown() {
-    final uniqueCities = cities.map((city) => city['name'] as String).toSet().toList();
-
-    return DropdownButtonFormField<String>(
-      value: uniqueCities.contains(_selectedCity) ? _selectedCity : null, // Ensure it's valid
-      decoration: InputDecoration(
-        labelText: "City",
-        border: OutlineInputBorder(),
-      ),
-      items: uniqueCities.map<DropdownMenuItem<String>>((cityName) {
-        return DropdownMenuItem<String>(
-          value: cityName,
-          child: Text(cityName),
-        );
-      }).toList(),
-      onChanged: (value) {
-        setState(() {
-          _selectedCity = value;
-        });
-      },
-    );
   }
 
   Future<void> _createOrder({
@@ -405,70 +383,159 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
     showDialog(
       context: context,
       builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text("Payment & Coupon"),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                decoration: InputDecoration(
-                  labelText: "Select Payment Mode",
-                  border: OutlineInputBorder(),
-                ),
-                value: _selectedPaymentMode,
-                items: [
-                  DropdownMenuItem(value: "Cash", child: Text("Cash")),
-                  DropdownMenuItem(value: "Card", child: Text("Card")),
-                  DropdownMenuItem(value: "UPI", child: Text("UPI")),
-                  DropdownMenuItem(value: "Bank Transfer", child: Text("Bank Transfer")),
+        return Dialog(
+          backgroundColor: Colors.transparent, // Transparent to allow gradient
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF1F1F1F), // dark gray top
+                  Color(0xFF2C2C2C), // darker gray bottom
                 ],
-                onChanged: (value) {
-                  _selectedPaymentMode = value;
-                },
               ),
-              SizedBox(height: 12),
-              TextField(
-                controller: _couponCodeController,
-                decoration: InputDecoration(
-                  labelText: "Enter Coupon Code",
-                  border: OutlineInputBorder(),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  "Payment & Coupon",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 20),
+
+                // Payment Mode Dropdown
+                DropdownButtonFormField<String>(
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: Colors.black.withOpacity(0.2),
+                    labelText: "Select Payment Mode",
+                    labelStyle: const TextStyle(color: Colors.white70),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.white24),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  dropdownColor: Colors.black87,
+                  iconEnabledColor: Colors.white70,
+                  value: _selectedPaymentMode,
+                  style: const TextStyle(color: Colors.white),
+                  items: const [
+                    DropdownMenuItem(value: "Cash", child: Text("Cash")),
+                    DropdownMenuItem(value: "Card", child: Text("Card")),
+                    DropdownMenuItem(value: "UPI", child: Text("UPI")),
+                    DropdownMenuItem(value: "Bank Transfer", child: Text("Bank Transfer")),
+                  ],
+                  onChanged: (value) {
+                    _selectedPaymentMode = value;
+                  },
+                ),
+                const SizedBox(height: 12),
+
+                // Coupon Code TextField
+                TextField(
+                  controller: _couponCodeController,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: Colors.black.withOpacity(0.2),
+                    labelText: "Enter Coupon Code",
+                    labelStyle: const TextStyle(color: Colors.white70),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.white24),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Buttons
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      child: const Text("Cancel", style: TextStyle(color: Color(0xFFB37C2C))),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        backgroundColor: Color(0xFFB37C2C),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text("Confirm Order", style: TextStyle(color: Colors.black)),
+                      onPressed: () async {
+                        String paymentMode = _selectedPaymentMode ?? "Not Selected";
+                        String couponCode = _couponCodeController.text;
+                        Navigator.of(context).pop();
+
+                        await _createOrder(paymentMode: paymentMode, couponCode: couponCode);
+
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(builder: (context) => MyOrder()),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          actions: [
-            TextButton(
-              child: Text("Cancel"),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            ElevatedButton(
-              child: Text("Confirm Order"),
-              onPressed: () async {
-                String paymentMode = _selectedPaymentMode ?? "Not Selected";
-                String couponCode = _couponCodeController.text;
-                print("Payment Mode: $paymentMode, Coupon Code: $couponCode");
-                Navigator.of(context).pop(); // Close the dialog
-
-                // Call create order API with payment mode and coupon code
-                await _createOrder(paymentMode: paymentMode, couponCode: couponCode);
-
-                // After create order API completes, navigate to OrderScreen.
-                // Replace OrderScreen() with your actual order screen widget.
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (context) => MyOrder()),
-                );
-              },
-            ),
-          ],
         );
       },
     );
   }
 
+  Widget _buildDarkGenderOption(String gender) {
+    final bool isSelected = _selectedGender == gender;
 
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _selectedGender = gender;
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected
+                ? const Color(0xFFB37C2C) // Border color when selected (golden-brown)
+                : const Color(0xFF999999), // Border color when not selected (light grey)
+            width: 1.5,
+          ),
+        ),
+        child: Text(
+          gender,
+          style: TextStyle(
+            color: isSelected ? AppColors.charcoal : Colors.white,
+            fontSize: 14,
+            fontFamily: 'Urbanist',
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -479,301 +546,706 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
     fetchStates();
   }
 
-  void _validateAndProceed() async {
-    if (_partyNameController.text.isEmpty || _phoneController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Party Name and Mobile Number are required!"), backgroundColor: Colors.red),
-      );
-      return;
-    }
-
-  }
-
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            "Add Customer",
-            style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: Colors.black,
-          leading: IconButton(
-            icon: Icon(Icons.arrow_back, color: Colors.white, size: 22),
-            onPressed: () {
-              Navigator.pop(context);
-            },
-          ),
-        ),
+        backgroundColor: Colors.black,
         body: isLoading
             ? Center(child: CircularProgressIndicator())
        : SingleChildScrollView(
           child: Padding(
             padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(height: 8),
-                TextField(
-                  controller: _partyNameController,
-                  decoration: InputDecoration(
-                    labelText: "Party Name *",
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                SizedBox(height: 16),
-
-                // Mobile Number Field with India Code & Flag
-                Row(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Image.asset('assets/images/india.png', width: 24, height: 16),
-                          SizedBox(width: 4),
-                          Text("+91"),
-                        ],
-                      ),
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _phoneController,
-                        keyboardType: TextInputType.phone,
-                        maxLength: 10,
-                        decoration: InputDecoration(
-                          labelText: "Mobile Number *",
-                          border: OutlineInputBorder(),
-                          counterText: "",
-                        ),
-                        onChanged: (value) {
-                          if (value.length == 10) {  // Check if the phone number is 10 digits long
-                            _fetchUserByPhone(value);  // Call API if valid phone number
-                          }
-                        },
-                      ),
-                    )
-
-                  ],
-                ),
-                SizedBox(height: 16),
-
-                Padding(
-                  padding: const EdgeInsets.only(left: 10.0),
-                  child: Text(
-                    "chose gender?",
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Radio(
-                      value: "MALE",
-                      groupValue: _selectedGender,
-                      onChanged: (value) {
-                        setState(() {
-                          _selectedGender = value.toString();
-                        });
-                      },
-                    ),
-                    Text("MALE"),
-                    Radio(
-                      value: "FEMALE",
-                      groupValue: _selectedGender,
-                      onChanged: (value) {
-                        setState(() {
-                          _selectedGender = value.toString();
-                        });
-                      },
-                    ),
-                    Text("FEMALE"),
-                    Radio(
-                      value: "OTHERS",
-                      groupValue: _selectedGender,
-                      onChanged: (value) {
-                        setState(() {
-                          _selectedGender = value.toString();
-                        });
-                      },
-                    ),
-                    Text("OTHERS"),
-                  ],
-                ),
-
-                SizedBox(height: 16),
-
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      _showGstinFields = !_showGstinFields; // Toggle visibility
-                    });
-                  },
-                  child: Row(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(height: 60,),
+                  Row(
                     children: [
-                      Icon(_showGstinFields ? Icons.remove : Icons.add, color: Color(0xfc369bec)),
-                      SizedBox(width: 8),
+                      BackButtonWidget(),
+                      SizedBox(width: 77,),
                       Text(
-                        "ADD GSTIN ADDRESS (OPTIONAL)",
+                        'Add Customer',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xfc369bec),
+                          color: const Color(0xFFFEEB89) /* head */,
+                          fontSize: 20,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
                   ),
-                ),
 
-                // Expanded Section for GSTIN and Address
-                if (_showGstinFields) ...[
-                  SizedBox(height: 12),
-
-                  TextField(
-                    controller: _emailController,
-                    decoration: InputDecoration(
-                      labelText: "Email",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  SizedBox(height: 12),
-                  TextField(
-                    controller: _AphoneController,
-                    keyboardType: TextInputType.phone,
-                    maxLength: 10,
-                    decoration: InputDecoration(
-                      labelText: "ALTERNATIVE Mobile Number *",
-                      border: OutlineInputBorder(),
-                      counterText: "",
-                    ),
-
-
-                  ),
-
-                  SizedBox(height: 12),
-
-                  TextField(
-                    controller: _dobController,
-                    readOnly: true,
-                    decoration: InputDecoration(
-                      labelText: "Date of Birth",
-                      suffixIcon: IconButton(
-                        icon: Icon(Icons.calendar_today),
-                        onPressed: () => _selectDate(context),
+                  SizedBox(height: 30),
+                  Container(
+                    decoration: sharedContainerDecoration(),
+                    child: TextFormField(
+                      controller: _partyNameController,
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Party Name is required';
+                        }
+                        return null;
+                      },
+                      decoration: InputDecoration(
+                        label: RichText(
+                          text: TextSpan(
+                            text: 'Party Name',
+                            style: TextStyle(
+                              color: Colors.grey[700],
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                            children: const [
+                              TextSpan(
+                                text: ' *',
+                                style: TextStyle(
+                                  color: Colors.red,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                       ),
-                      border: OutlineInputBorder(),
-
+                      style: const TextStyle(
+                        color: Color(0xFF999999),
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
 
-                  SizedBox(height: 12),
-
-
-                  TextField(
-                    controller: _gstinController,
-                    decoration: InputDecoration(
-                      labelText: "GSTIN",
-                      border: OutlineInputBorder(),
+                  SizedBox(height: 16),
+                  RichText(
+                    text: const TextSpan(
+                      text: 'Phone Number',
+                      style: TextStyle(
+                        color: Color(0xFF999999),
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: ' *',
+                          style: TextStyle(
+                            color: Colors.red,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  SizedBox(height: 12),
-                  Text(
-                    "Billing address",
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      color: Colors.black45,
-                    ),
-                  ),
-                  SizedBox(height: 12),
-                  TextField(
-                    controller: _address1Controller,
-                    decoration: InputDecoration(
-                      labelText: "Flat / Building Number",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  SizedBox(height: 12),
-                  TextField(
-                    controller: _address2Controller,
-                    decoration: InputDecoration(
-                      labelText: "Area / Locality",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  SizedBox(height: 12),
-                  TextField(
-                    controller: _pincodeController,
-                    decoration: InputDecoration(
-                      labelText: "Pincode",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  SizedBox(height: 12),
-
-                  _buildStateDropdown(),
-
-                  SizedBox(height: 12),
-
-
-                  _buildCityDropdown(),
-
-                  SizedBox(height: 12),
-
-                  CheckboxListTile(
-                    title: Text(
-                      "Shipping address same as billing address?",
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: Color(0xfc369bec)),
-                    ),
-                    value: _isShippingSameAsBilling,
-                    onChanged: (bool? value) {
-                      setState(() {
-                        _isShippingSameAsBilling = value ?? true;
-                      });
+                  const SizedBox(height: 4), // Optional spacing between label and field
+                  PhoneInputField(
+                    controller: _phoneController,
+                    onChanged: _fetchUserByPhone,
+                    decoration: customInputDecoration("", isRequired: false, useRichLabel: false), // no label inside
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return 'Phone number is required';
+                      }
+                      if (!RegExp(r'^[0-9]{10}$').hasMatch(value)) {
+                        return 'Enter a valid 10-digit phone number';
+                      }
+                      return null;
                     },
-                    controlAffinity: ListTileControlAffinity.leading,
                   ),
+                  SizedBox(height: 16),
+
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      RichText(
+                        text: const TextSpan(
+                          text: "Choose Gender",
+                          style: TextStyle(
+                            color: Color(0xFF999999),
+                            fontSize: 14,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: ' *',
+                              style: TextStyle(
+                                color: Colors.red,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment(0.5, -1.64),
+                            end: Alignment(0.5, 1.0),
+                            colors: [
+                              AppColors.charcoal,
+                              AppColors.charcoalDark,
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Color(0x5BD4AD55)),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Colors.black26,
+                              blurRadius: 6,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            _buildDarkGenderOption("MALE"),
+                            _buildDarkGenderOption("FEMALE"),
+                            _buildDarkGenderOption("OTHERS"),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+
+
+                  SizedBox(height: 16),
+
+                  InkWell(
+                    onTap: () => setState(() => _showGstinFields = !_showGstinFields),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _showGstinFields ? Icons.remove : Icons.add,
+                          color: _showGstinFields ? Color(0xFFFEEB89) : Color(0xFF999999), // 🔄 Dynamic color
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          "ADD GSTIN ADDRESS",
+                          style: TextStyle(
+                            color: _showGstinFields ? Color(0xFFFEEB89) : Color(0xFF999999), // 🔄 Matches icon
+                            fontSize: 14,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Expanded Section for GSTIN and Address
+                  if (_showGstinFields) ...[
+                    SizedBox(height: 12),
+
+                    Container(
+                      decoration: sharedContainerDecoration(), // Your gradient decoration
+                      child: TextFormField(
+                        controller: _emailController,
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Email is required';
+                          }
+                          final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+                          if (!emailRegex.hasMatch(value)) {
+                            return 'Enter a valid email address';
+                          }
+                          return null;
+                        },
+                        decoration: InputDecoration(
+                          label: RichText(
+                            text: const TextSpan(
+                              text: 'Email',
+                              style: TextStyle(
+                                color: Color(0xFF999999),
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: ' *',
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                          floatingLabelBehavior: FloatingLabelBehavior.auto,
+                        ),
+                        style: const TextStyle(
+                          color: Color(0xFF999999),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+
+                    SizedBox(height: 12),
+                    Container(
+                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
+                      child: TextFormField(
+                        controller: _AphoneController,
+                        keyboardType: TextInputType.phone,
+                        maxLength: 10,
+                        decoration: InputDecoration(
+                          label: RichText(
+                            text: const TextSpan(
+                              text: 'ALTERNATIVE Mobile Number',
+                              style: TextStyle(
+                                color: Color(0xFF999999),
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: ' *',
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          counterText: "",
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                          floatingLabelBehavior: FloatingLabelBehavior.auto,
+                        ),
+                        validator: (value) {
+                          if (value != null && value.isNotEmpty && !RegExp(r'^[0-9]{10}$').hasMatch(value)) {
+                            return 'Enter a valid 10-digit mobile number';
+                          }
+                          return null;
+                        },
+                        style: const TextStyle(
+                          color: Color(0xFF999999),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+
+
+                    SizedBox(height: 12),
+
+                    Container(
+                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
+                      child: TextField(
+                        controller: _dobController,
+                        style: const TextStyle(
+                          color: Color(0xFF999999),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                        readOnly: true,
+                        decoration: InputDecoration(
+                          label: RichText(
+                            text: const TextSpan(
+                              text: 'Date of Birth',
+                              style: TextStyle(
+                                color: Color(0xFF999999),
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: ' *',
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.calendar_today, color: Color(0xFF999999)),
+                            onPressed: () => _selectDate(context),
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                          floatingLabelBehavior: FloatingLabelBehavior.auto,
+                        ),
+                      ),
+                    ),
+
+                    SizedBox(height: 12),
+
+
+                    Container(
+                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
+                      child: TextFormField(
+                        controller: _gstinController,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'GSTIN is required';
+                          }
+                          // Optional: Add GSTIN format validation here
+                          return null;
+                        },
+                        decoration: InputDecoration(
+                          label: RichText(
+                            text: const TextSpan(
+                              text: 'GSTIN',
+                              style: TextStyle(
+                                color: Color(0xFF999999),
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: ' *',
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          counterText: "",
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                          floatingLabelBehavior: FloatingLabelBehavior.auto,
+                        ),
+                        style: const TextStyle(
+                          color: Color(0xFF999999), // light-grey
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 12),
+                    Container(
+                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
+                      child: TextField(
+                        controller: _address1Controller,
+                        decoration: InputDecoration(
+                          label: RichText(
+                            text: const TextSpan(
+                              text: 'Flat / Building Number',
+                              style: TextStyle(
+                                color: Color(0xFF999999),
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: ' *',
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          counterText: "",
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                          floatingLabelBehavior: FloatingLabelBehavior.auto,
+                        ),
+                        style: const TextStyle(
+                          color: Color(0xFF999999), // light-grey
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 12),
+                    Container(
+                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
+                      child: TextField(
+                        controller: _address2Controller,
+                        decoration: InputDecoration(
+                          label: RichText(
+                            text: const TextSpan(
+                              text: 'Area / Locality',
+                              style: TextStyle(
+                                color: Color(0xFF999999),
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: ' *',
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          counterText: "",
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                          floatingLabelBehavior: FloatingLabelBehavior.auto,
+                        ),
+                        style: const TextStyle(
+                          color: Color(0xFF999999), // light-grey
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 12),
+                    Container(
+                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
+                      child: TextFormField(
+                        controller: _pincodeController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(6),
+                        ],
+                        decoration: InputDecoration(
+                          label: RichText(
+                            text: const TextSpan(
+                              text: 'Pincode',
+                              style: TextStyle(
+                                color: Color(0xFF999999),
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: ' *',
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          counterText: "",
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                          floatingLabelBehavior: FloatingLabelBehavior.auto,
+                        ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) return 'Pincode is required';
+                          if (!RegExp(r'^[0-9]{6}$').hasMatch(value)) return 'Enter a valid 6-digit pincode';
+                          return null;
+                        },
+                        style: const TextStyle(
+                          color: Color(0xFF999999),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 12),
+
+                    StateCitySelector(
+                      states: states,
+                      cities: cities,
+                      selectedStateId: _selectedStateId,
+                      selectedCity: _selectedCity,
+                      selectedCityId: _selectedCityId,
+                      onStateChanged: (int? newStateId, String? newStateName) {
+                        setState(() {
+                          _selectedStateId = newStateId;
+                          _selectedState = newStateName;
+                          if (newStateId != null) fetchCities(newStateId);
+                          _selectedCityId = null; // Clear city if state changes
+                          _selectedCity = null;
+                        });
+                      },
+                      onCityChanged: (int? newCityId, String? newCityName) {
+                        setState(() {
+                          _selectedCityId = newCityId;
+                          _selectedCity = newCityName;
+                        });
+                      },
+                    ),
+
+
+                    SizedBox(height: 12),
+
+                    CheckboxListTile(
+                      title: Text(
+                        "Shipping address same as billing address?",
+                        style:TextStyle(
+                          color: const Color(0xFF999999),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      value: _isShippingSameAsBilling,
+                      onChanged: (bool? value) {
+                        setState(() {
+                          _isShippingSameAsBilling = value ?? true;
+                        });
+                      },
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
 
         bottomNavigationBar: Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black26,
-                blurRadius: 10,
-                offset: Offset(0, -3),
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(
+              begin: const Alignment(0.50, -1.64),
+              end: const Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                AppColors.charcoalDark,
+              ],
+            ),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(12),
+                topRight: Radius.circular(12),
               ),
+            ),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x3F000000),
+                blurRadius: 4,
+                offset: Offset(0, -2),
+                spreadRadius: 0,
+              )
             ],
           ),
           padding: const EdgeInsets.all(16.0),
           child: isSubmitting
               ? Center(child: CircularProgressIndicator())
               :
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.black,
-              padding: EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          Container(
+            width: double.infinity,
+            height: 50,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  Color(0xFFB27B2B),
+                  Color(0xFFFFEC8A),
+                  Color(0xFFB37C2C),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(80),
             ),
-            onPressed: () {
-              _addCustomer(); // Call the API function when button is clicked
-            },
-            child: isSubmitting
-                ? CircularProgressIndicator(color: Colors.white)
-                : Text("Add Customer", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(80),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              onPressed: _addCustomer,
+              child: isSubmitting
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text(
+                "Add Customer",
+                style: TextStyle(
+                  color: const Color(0xFF545454),
+                  fontSize: 16,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ),
+
         ),
       ),
     );

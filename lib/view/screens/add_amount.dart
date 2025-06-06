@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/upload_document.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../widgets/coloors.dart';
+
 
 class AddAmountScreen extends StatefulWidget {
   final String partyName;
@@ -46,6 +48,9 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
   List<dynamic>? attachments;
   String _userName = "";
   String transactionType = "";
+  bool _isKeyboardActive = false;
+  final FocusNode _detailsFocusNode = FocusNode();
+  bool _isButtonDisabled = false;
 
 
   @override
@@ -75,9 +80,15 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
         _result = "";
       } else if (value == "=") {
         _evaluateExpression();
+      } else if (value == "⌫") {
+        if (_expression.isNotEmpty) {
+          // Remove last character
+          _expression = _expression.substring(0, _expression.length - 1);
+          _evaluateExpression();
+        }
       } else {
         _expression += value;
-        _evaluateExpression(); // Live update result
+        _evaluateExpression();
       }
     });
   }
@@ -99,14 +110,6 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
     }
   }
 
-  void _saveData() {
-    print("Party Name: ${widget.partyName}");
-    print("Saved Amount: $_result");
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text("Saved Successfully!")),
-    );
-  }
-
   void _pickDate() async {
     DateTime? pickedDate = await showDatePicker(
       context: context,
@@ -120,8 +123,50 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
       });
     }
   }
+  void _openImagePreview(String imageUrl, int index) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Stack(
+          children: [
+            GestureDetector(
+              onTap: () => Navigator.of(context).pop(), // Also closes on tap outside
+              child: InteractiveViewer(
+                child: Image.network(imageUrl),
+              ),
+            ),
+            Positioned(
+              top: 10,
+              right: 10,
+              child: InkWell(
+                onTap: () {
+                  Navigator.of(context).pop(); // Close dialog
+                  setState(() {
+                    uploadedImageUrls.removeAt(index); // Remove from list
+                  });
+                },
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.black.withOpacity(0.6),
+                  ),
+                  child: Icon(Icons.close, color: Colors.white, size: 24),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-  Widget _buildCalculatorButton(String text, {Color? color}) {
+
+  Widget _buildCalculatorButton(
+      String text, {
+        Color? color,
+        Color? textColor,
+      }) {
     return Expanded(
       child: InkWell(
         onTap: () => _onKeyPressed(text),
@@ -136,7 +181,11 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
           alignment: Alignment.center,
           child: Text(
             text,
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: textColor ?? Colors.black,
+            ),
           ),
         ),
       ),
@@ -251,8 +300,6 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
     }
   }
 
-
-
   Future<void> _addTransaction() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
@@ -321,7 +368,6 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
     }
   }
 
-
   Future<void> _pickImage(ImageSource source) async {
     if (isLoading) return; // Prevent multiple uploads at the same time
 
@@ -377,299 +423,391 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
     }
   }
 
-
   void _showImagePickerOptions() {
     showModalBottomSheet(
       context: context,
       builder: (context) {
-        return Wrap(
-          children: [
-            ListTile(
-              leading: Icon(Icons.camera_alt),
-              title: Text("Take Photo"),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.camera);
-              },
+        return Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(0.50, -1.64),
+              end: Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                AppColors.charcoalDark,
+              ],
             ),
-            ListTile(
-              leading: Icon(Icons.photo_library),
-              title: Text("Choose from Gallery"),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.gallery);
-              },
-            ),
-          ],
+          ),
+          child: Wrap(
+            children: [
+              ListTile(
+                leading: Icon(Icons.camera_alt,color: Color(0xFFB37C2C),),
+                title: Text("Take Photo",style: TextStyle(fontSize: 13,color: Colors.grey),),
+                onTap: () {
+                  Navigator.pop(context);
+                  _pickImage(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.photo_library,color: Color(0xFFB37C2C),),
+                title: Text("Choose from Gallery",style: TextStyle(fontSize: 13,color: Colors.grey),),
+                onTap: () {
+                  Navigator.pop(context);
+                  _pickImage(ImageSource.gallery);
+                },
+              ),
+            ],
+          ),
         );
       },
-    );
-  }
-
-
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        title: Text(
-          "${transactionType == "received" ? "You Got" : "You Gave"} ₹ ${_result.isNotEmpty ? _result : "0"} to ${_userName}",
-          style: TextStyle(
-            fontSize: 17,
-            color: Colors.white,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-
-
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(height: 8,),
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: Colors.grey, width: 0.4),
-                bottom: BorderSide(color: Colors.grey, width: 0.4),
-              ),
-              borderRadius: BorderRadius.circular(10), // Optional: Adjust rounding
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black12, // Light shadow effect
-                  blurRadius: 6, // Soften the shadow
-                  spreadRadius: 2, // Expand the shadow
-                  offset: Offset(0, 3), // Position of the shadow
-                ),
-              ],
-            ),
-
-            child: Padding(
-              padding: const EdgeInsets.only(left: 15.0,right: 15,top: 8,bottom: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  /// User-entered expression
-
-                  Row(
-                    children: [
-                      Text(
-                        "₹",
-                        style: TextStyle(fontSize: 21, color: Colors.green),
-                      ),
-
-                      SizedBox(width: 8,),
-
-                      Text(
-                        _expression,
-                        style: TextStyle(fontSize: 20, color: Colors.black54),
-                      ),
-                    ],
-                  ),
-
-
-                  SizedBox(height: 5),
-                  Divider(thickness: 1,color: Colors.grey[100],),
-
-                  /// Evaluated result
-                  Text(
-                    _result.isNotEmpty ? "=  $_result" : "",
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          if (_result.isNotEmpty) ...[
-            SizedBox(height: 15),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6),
-              child: Container(
-                padding: EdgeInsets.only(left: 12,right: 12,top: 6,bottom: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(4),
-                  boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 5)],
-                ),
-                child: TextField(
-                  controller: _detailsController,
-                  decoration: InputDecoration(
-                    hintText: "Enter details (Items, bill no., quantity, etc.)",
-                    border: InputBorder.none,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(height: 15),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                InkWell(
-                  onTap: _pickDate,
-                  child: Container(
-                    padding: EdgeInsets.all(10),
-                    margin: EdgeInsets.symmetric(horizontal: 15),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(4),
-                      boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 4)],
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.calendar_month, color: Colors.black,size: 13,),
-                        SizedBox(width: 5,),
-
-                        Text(_selectedDate == null ? "Select Date" : DateFormat('yyyy-MM-dd').format(_selectedDate!), style: TextStyle(fontSize: 13)),
-                        SizedBox(width: 3,),
-
-                        Icon(Icons.arrow_drop_down_sharp, color: Colors.black,size: 13,),
-
-                      ],
-                    ),
-                  ),
-                ),
-
-                InkWell(
-                  onTap: isLoading ? null : _showImagePickerOptions, // Disable button while uploading
-                  child: Container(
-                    padding: EdgeInsets.all(10),
-                    margin: EdgeInsets.symmetric(horizontal: 15),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(4),
-                      boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 4)],
-                    ),
-                    child: isLoading
-                        ? Center(
-                      child: SizedBox(
-                        height: 25,
-                        width: 25,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                        : Wrap(
-                      children: [
-                        Icon(Icons.camera_alt, color: Colors.blue),
-                        if (uploadedImageUrls.isEmpty)
-                          Text(" Attach Bill", style: TextStyle(fontSize: 13, color: Colors.blue)),
-                        ...uploadedImageUrls.map((imageUrl) {
-                          return imageUrl.isEmpty
-                              ? Padding(
-                            padding: EdgeInsets.all(2.0),
-                            child: SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                              : Padding(
-                            padding: EdgeInsets.all(2.0),
-                            child: Image.network(imageUrl, width: 20, height: 20, fit: BoxFit.cover),
-                          );
-                        }).toList(),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          Spacer(),
-
-          Padding(
-            padding: const EdgeInsets.only(left: 6.0, right: 6),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: (_result.isNotEmpty && _result != "Error")
-                    ? () async {
-                  if (widget.transactionId != null) {
-                    // ✅ Call update API if transectionid is not null
-                    await updateTransaction();
-                  } else {
-                    // ✅ Call add API if transectionid is null
-                    await _addTransaction();
-                  }
-
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => TransactionSavedScreen(
-                        result: _result,
-                        partyName: widget.partyName,
-                        transactionType: widget.transactionType,
-                        userId: widget.userId,
-                      ),
-                    ),
-                  );
-                }
-                    : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: (_result.isNotEmpty && _result != "Error") ? Colors.black : Colors.grey,
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-                ),
-                child: Text(
-                  widget.transactionId != null ? "Update" : "Save", // ✅ Change button text
-                  style: TextStyle(fontSize: 18, color: Colors.white),
-                ),
-              ),
-            ),
-          ),
-
-          SizedBox(height: 15),
-
-
-
-          /// 📌 **Mini Calculator Keyboard**
-          Container(
-            width: double.infinity, // Compact size
-            padding: EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 4)],
-            ),
-            child: Column(
-              children: [
-                _buildRow(["7", "8", "9", "/"]),
-                _buildRow(["4", "5", "6", "*"]),
-                _buildRow(["1", "2", "3", "-"]),
-                _buildRow(["C", "0", "=", "+"]),
-              ],
-            ),
-          ),
-
-        ],
-      ),
-
-
     );
   }
 
   Widget _buildRow(List<String> values) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: values
-          .map((value) => _buildCalculatorButton(
-        value,
-        color: (value == "C")
-            ? Colors.red[300]
-            : (value == "=")
-            ? Colors.green[300]
-            : null,
-      ))
-          .toList(),
+      children: values.map((value) {
+        return _buildCalculatorButton(
+          value,
+          color: (value == "C")
+              ? Colors.redAccent.withOpacity(0.8)
+              : (value == "=")
+              ? Colors.greenAccent.withOpacity(0.8)
+              : const Color(0xFF2C2C2E),
+          textColor: (value == "C" || value == "=")
+              ? Colors.black
+              : Colors.white,
+        );
+      }).toList(),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      resizeToAvoidBottomInset: true,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        title: Text(
+          "${transactionType == "received" ? "You Got" : "You Gave"} ₹ ${_result.isNotEmpty ? _result : "0"} to $_userName",
+          style: TextStyle(
+            color: const Color(0xFFFEEB89),
+            fontSize: 20,
+            fontFamily: 'Urbanist',
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back_ios, color: Color(0xFFD4AD55)),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom + 5,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: Colors.grey, width: 0.4),
+                    bottom: BorderSide(color: Colors.grey, width: 0.4),
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  color: Colors.white,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black12,
+                      blurRadius: 6,
+                      spreadRadius: 2,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text("₹", style: TextStyle(fontSize: 21, color: Colors.green)),
+                          SizedBox(width: 8),
+                          Expanded(child: Text(_expression, style: TextStyle(fontSize: 20, color: Colors.black54))),
+                        ],
+                      ),
+                      SizedBox(height: 5),
+                      Divider(thickness: 1, color: Colors.grey[100]),
+                      Text(
+                        _result.isNotEmpty ? "=  $_result" : "",
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_result.isNotEmpty) ...[
+                SizedBox(height: 15),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: Container(
+                    padding: EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(4),
+                      boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 5)],
+                    ),
+                    child: TextField(
+                      controller: _detailsController,
+                      focusNode: _detailsFocusNode,
+                      readOnly: !_isKeyboardActive,
+                      decoration: InputDecoration(
+                        hintText: "Enter details (Items, bill no., quantity, etc.)",
+                        border: InputBorder.none,
+                      ),
+                      onTap: () {
+                        setState(() {
+                          _isKeyboardActive = true;
+                        });
+                      },
+                      onEditingComplete: () {
+                        _detailsFocusNode.unfocus();
+                        setState(() {
+                          _isKeyboardActive = false;
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                if (_isKeyboardActive)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: TextButton.icon(
+                      onPressed: () {
+                        FocusScope.of(context).unfocus();
+                        setState(() {
+                          _isKeyboardActive = false;
+                        });
+                      },
+                      icon: Icon(Icons.keyboard_hide),
+                      label: Text("Back to Calculator"),
+                    ),
+                  ),
+                SizedBox(height: 15),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    InkWell(
+                      onTap: _pickDate,
+                      child: Container(
+                        padding: EdgeInsets.all(10),
+                        margin: EdgeInsets.symmetric(horizontal: 15),
+                        decoration: BoxDecoration(
+                          color: Color(0xFFD5953B),
+                          borderRadius: BorderRadius.circular(4),
+                          boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 4)],
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.calendar_month, color: Colors.black, size: 13),
+                            SizedBox(width: 5),
+                            Text(
+                              _selectedDate == null
+                                  ? "Select Date"
+                                  : DateFormat('yyyy-MM-dd').format(_selectedDate!),
+                              style: TextStyle(fontSize: 13),
+                            ),
+                            SizedBox(width: 3),
+                            Icon(Icons.arrow_drop_down_sharp, color: Colors.black, size: 13),
+                          ],
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      child: Container(
+                        padding: EdgeInsets.all(10),
+                        margin: EdgeInsets.symmetric(horizontal: 15),
+                        decoration: BoxDecoration(
+                          color: Color(0xFFD5953B),
+                          borderRadius: BorderRadius.circular(4),
+                          boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 4)],
+                        ),
+                        child: isLoading
+                            ? SizedBox(
+                          height: 25,
+                          width: 25,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                            : Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
+                          children: [
+                            GestureDetector(
+                              onTap: isLoading ? null : _showImagePickerOptions,
+                              child: Container(
+                                padding: EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    begin: Alignment(0.50, -1.64),
+                                    end: Alignment(0.50, 1.00),
+                                    colors: [
+                                      Colors.white.withAlpha(153),
+                                      const Color(0x19676767),
+                                    ],
+                                  ),
+                                ),
+                                child: Icon(Icons.camera_alt, color: Colors.black, size: 18),
+                              ),
+                            ),
+                            if (uploadedImageUrls.isEmpty)
+                              Text("Attach Bill", style: TextStyle(fontSize: 13, color: Colors.black)),
+                            ...uploadedImageUrls.asMap().entries.map((entry) {
+                              int index = entry.key;
+                              String imageUrl = entry.value;
+
+                              if (imageUrl.isEmpty) {
+                                return Padding(
+                                  padding: EdgeInsets.all(2.0),
+                                  child: SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  ),
+                                );
+                              } else {
+                                return Padding(
+                                  padding: EdgeInsets.all(2.0),
+                                  child: GestureDetector(
+                                    onTap: () => _openImagePreview(imageUrl, index),
+                                    child: Image.network(imageUrl, width: 20, height: 20, fit: BoxFit.cover),
+                                  ),
+                                );
+                              }
+                            }).toList(),
+
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              SizedBox(height: _isKeyboardActive ? 15 : 0),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom > 0 ? MediaQuery.of(context).viewInsets.bottom : 0,
+        ),
+        child: Container(
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(0.50, -1.64),
+              end: Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                AppColors.charcoalDark,
+              ],
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(12),
+                topRight: Radius.circular(12),
+              ),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: InkWell(
+                    onTap: (_result.isNotEmpty &&
+                        _result != "Error" &&
+                        !_isButtonDisabled)
+                        ? () async {
+                      setState(() {
+                        _isButtonDisabled = true;
+                      });
+
+                      if (widget.transactionId != null) {
+                        await updateTransaction();
+                      } else {
+                        await _addTransaction();
+                      }
+
+                      if (mounted) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => TransactionSavedScreen(
+                              result: _result,
+                              partyName: widget.partyName,
+                              transactionType: widget.transactionType,
+                              userId: widget.userId,
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                        : null,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      decoration: BoxDecoration(
+                        gradient: (_result.isNotEmpty &&
+                            _result != "Error" &&
+                            !_isButtonDisabled)
+                            ? LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            Color(0xFFB27B2B),
+                            Color(0xFFFFEC8A),
+                            Color(0xFFB37C2C),
+                          ],
+                        )
+                            : LinearGradient(colors: [Colors.grey, Colors.grey]),
+                        borderRadius: BorderRadius.circular(80),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        widget.transactionId != null ? "Update" : "Save",
+                        style: TextStyle(
+                          color: Color(0xFF545454),
+                          fontSize: 16,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (!_isKeyboardActive) ...[
+                _buildRow(["7", "8", "9", "/"]),
+                _buildRow(["4", "5", "6", "*"]),
+                _buildRow(["1", "2", "3", "-"]),
+                _buildRow(["C", "0", "⌫", "+"]),
+                _buildRow(["="]),
+              ],
+            ],
+          ),
+        ),
+      ),
+
+
+
+    );
+  }
+
 }

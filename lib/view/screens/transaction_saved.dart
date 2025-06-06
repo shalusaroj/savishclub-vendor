@@ -113,106 +113,164 @@ class _TransactionSavedScreenState extends State<TransactionSavedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: double.infinity,
-            height: MediaQuery.of(context).size.height * 0.32,
-            child: Container(
-              color: Color(0xff059a77),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+    return WillPopScope(
+      onWillPop: () async => false,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Column(
+          mainAxisAlignment: MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              height: MediaQuery.of(context).size.height * 0.32,
+              child: Container(
+                color: Color(0xff059a77),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.verified, color: Colors.white, size: 60),
+                    SizedBox(height: 10),
+                    Text(
+                      "Transaction Saved",
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                    ),
+                    SizedBox(height: 5),
+                    Text(
+                      "₹${widget.result}",
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+                    ),
+                    SizedBox(height: 15),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.message_rounded, color: Colors.white, size: 20),
+                        SizedBox(width: 6),
+                        Text(
+                          "SMS sent from your SIM card",
+                          style: TextStyle(fontSize: 14, color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(height: 15),
+            Center(
+              child: Text(
+                "Add another Transaction for ${widget.partyName}",
+                style: TextStyle(
+                  color: const Color(0xFF999999) /* light-grey */,
+                  fontSize: 16,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(left: 8.0,right: 8),
+              child: Row(
                 children: [
-                  Icon(Icons.verified, color: Colors.white, size: 60),
-                  SizedBox(height: 10),
-                  Text(
-                    "Transaction Saved",
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                  SizedBox(height: 5),
-                  Text(
-                    "₹${widget.result}",
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                  SizedBox(height: 15),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.message_rounded, color: Colors.white, size: 20),
-                      SizedBox(width: 6),
-                      Text(
-                        "SMS sent from your SIM card",
-                        style: TextStyle(fontSize: 14, color: Colors.white),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
                       ),
-                    ],
+                      onPressed: () => _navigateToNextScreen(context, "YOU GAVE ₹"),
+                      child: Text("YOU GAVE ₹", style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white)),
+                    ),
+                  ),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                      ),
+                      onPressed: () => _navigateToNextScreen(context, "YOU GOT ₹"),
+                      child: Text("YOU GOT ₹", style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white)),
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
-          SizedBox(height: 8),
-          Center(
-            child: Text(
-              "Add another Transaction for ${widget.partyName}",
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.black54),
+          ],
+        ),
+        bottomNavigationBar:Container(
+          height: 112,
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 18),
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(
+              begin: const Alignment(0.50, -1.64),
+              end: const Alignment(0.50, 1.00),
+              colors: [
+                Colors.white.withAlpha(153),
+                const Color(0x19676767),
+              ],
             ),
-          ),
-          SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red,
-                    padding: EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  ),
-                  onPressed: () => _navigateToNextScreen(context, "YOU GAVE ₹"),
-                  child: Text("YOU GAVE ₹", style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white)),
-                ),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(12),
+                topRight: Radius.circular(12),
               ),
-              SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    padding: EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  ),
-                  onPressed: () => _navigateToNextScreen(context, "YOU GOT ₹"),
-                  child: Text("YOU GOT ₹", style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white)),
-                ),
-              ),
+            ),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x3F000000),
+                blurRadius: 4,
+                offset: Offset(0, -2),
+                spreadRadius: 0,
+              )
             ],
           ),
-        ],
-      ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => SingleCusSupScreen(
-                    userId: widget.userId, // ✅ Pass userId here
+          child: Center(
+            child: InkWell(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) =>
+                      SingleCusSupScreen(
+                        userId: widget.userId, // ✅ Pass userId here
+                      ),                  ),
+                );
+              },
+              child: Container(
+                width: 344,
+                height: 49,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0xFFB27B2B),
+                      Color(0xFFFFEC8A),
+                      Color(0xFFB37C2C),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(80),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  'Done',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: const Color(0xFF545454),
+                    fontSize: 16,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.black,
-              padding: EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+              ),
             ),
-            child: Text("Done", style: TextStyle(fontSize: 18, color: Colors.white)),
           ),
-        ),
+        )
+        ,
       ),
     );
   }

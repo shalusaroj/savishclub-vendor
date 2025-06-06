@@ -1,9 +1,9 @@
 import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:savishclub_vendor/widgets/coloors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class TravalchatScreen extends StatefulWidget {
@@ -19,37 +19,95 @@ class _ChatScreenState extends State<TravalchatScreen> {
   bool isLoading = true;
   String? error;
   String imageUrl = "";
+  String previewImageUrl = "";
   String message = "";
   Map<String, dynamic>? queryDetails;
   File? _selectedImage;
-
-  TextEditingController _messageController = TextEditingController();
+  bool isSending = false;
+  int currentPage = 1;
+  bool hasMore = true;
+  bool isFetchingMore = false;
+  final ScrollController _scrollController = ScrollController();
+  final TextEditingController _messageController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    fetchQueryDetails();
+    fetchQueryDetails(initialLoad: true);
+
+    _scrollController.addListener(() {
+      if (_scrollController.position.pixels <=
+          _scrollController.position.minScrollExtent + 100 &&
+          !isFetchingMore &&
+          hasMore) {
+        fetchQueryDetails(initialLoad: false);
+      }
+    });
   }
 
-  Future<void> fetchQueryDetails() async {
-    final String url = "https://www.savieshclub.com/restapi/vendor/travel-support.php?action=get_query_details&support_id=${widget.supportId}";
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> fetchQueryDetails({bool initialLoad = false}) async {
+    if (initialLoad) {
+      currentPage = 1;
+      hasMore = true;
+      setState(() {
+        isLoading = true;
+        messages.clear();
+      });
+    } else {
+      isFetchingMore = true;
+    }
+
+    final String url =
+        "https://www.savieshclub.com/restapi/vendor/travel-support.php?action=get_query_details&support_id=${widget.supportId}&page=$currentPage&limit=10";
+
     try {
-      final response = await http.get(Uri.parse(url));
-      print("📥 Response Body: ${response.body}");
+      final response = await http.get(
+        Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
+
+      // 📥 Log response body
+      print("GET Response Body: ${response.body}");
+
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
+
+        if(currentPage==1)
+        {
+          messages.clear();
+        }
+
         if (data["status"] == "success") {
+          final newMessages = [...data["chats"], ...data["documents"]];
+
           setState(() {
-            queryDetails = data["query"];
-            messages = [...data["chats"], ...data["documents"]];
+            queryDetails ??= data["query"];
+
+            if (initialLoad) {
+              messages = newMessages;
+            } else {
+              messages.insertAll(0, newMessages);
+            }
 
             messages.sort((a, b) {
               DateTime dateA = DateTime.parse(a["created_at"] ?? a["uploaded_at"]);
               DateTime dateB = DateTime.parse(b["created_at"] ?? b["uploaded_at"]);
-              return dateA.compareTo(dateB);
+              return dateA.compareTo(dateB); // ASCENDING order: older to newer
             });
 
-            isLoading = false;
+            if (newMessages.length < 10) hasMore = false;
+            if (!initialLoad) currentPage++;
           });
         } else {
           throw Exception("Failed to fetch query details");
@@ -58,24 +116,32 @@ class _ChatScreenState extends State<TravalchatScreen> {
         throw Exception("Error: ${response.statusCode}");
       }
     } catch (e) {
+      if (initialLoad) {
+        setState(() {
+          error = e.toString();
+          isLoading = false;
+        });
+      }
+    } finally {
       setState(() {
-        error = e.toString();
-        isLoading = false;
+        if (initialLoad) isLoading = false;
+        isFetchingMore = false;
       });
     }
   }
 
-
   Future<void> sendMessage() async {
-    print("sendMessage function called!");
+    if (isSending) return;
+    setState(() => isSending = true);
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
     if (vendorId == null || vendorId.isEmpty) {
-      print("Vendor ID not found!");
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Vendor ID not found. Please log in again.')),
       );
+      setState(() => isSending = false);
       return;
     }
 
@@ -83,30 +149,51 @@ class _ChatScreenState extends State<TravalchatScreen> {
       "support_id": widget.supportId.toString(),
       "sender_type": "vendor",
       "sender_id": vendorId,
-      "message": message.isNotEmpty ? message : "Here is my document.",
-      "file_name": imageUrl != null ? "uploaded_image.png" : "document.pdf",
-      "file_url": imageUrl ?? "https://example.com/document.pdf"
+      "message": message.isNotEmpty ? message : "",
+      "file_name": imageUrl.isNotEmpty ? "" : "",
+      "file_url": imageUrl.isNotEmpty ? imageUrl : ""
     };
 
-    print("📤 Request Body: ${json.encode(requestBody)}");
+    final String url =
+        "https://www.savieshclub.com/restapi/vendor/travel-support.php?action=add_chat";
 
-    final String url = "https://www.savieshclub.com/restapi/vendor/travel-support.php?action=add_chat";
-    final response = await http.post(
-      Uri.parse(url),
-      headers: {"Content-Type": "application/json"},
-      body: json.encode(requestBody),
-    );
-    fetchQueryDetails();
-    print("📥 Response Body: ${response.body}");
-    _messageController.clear();
+    // 📨 Log request body
+    print("POST Request Body: ${json.encode(requestBody)}");
+
+    try {
+      final response = await http.post(
+        Uri.parse(url),
+        headers: {"Content-Type": "application/json"},
+        body: json.encode(requestBody),
+      );
+
+      // 📥 Log response body
+      print("POST Response Body: ${response.body}");
+
+      if (response.statusCode == 200) {
+        await fetchQueryDetails(initialLoad: true);
+        _messageController.clear();
+        message = "";
+        imageUrl = "";
+        previewImageUrl = "";
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Failed to send message")),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error sending message: $e")),
+      );
+    } finally {
+      setState(() => isSending = false);
+    }
   }
 
   Future<void> pickImage(ImageSource source) async {
     final pickedFile = await ImagePicker().pickImage(source: source);
     if (pickedFile != null) {
-      setState(() {
-        _selectedImage = File(pickedFile.path);
-      });
+      setState(() => _selectedImage = File(pickedFile.path));
       uploadImage();
     }
   }
@@ -114,111 +201,135 @@ class _ChatScreenState extends State<TravalchatScreen> {
   Future<void> uploadImage() async {
     if (_selectedImage == null) return;
     setState(() => isLoading = true);
+
     try {
       var uri = Uri.parse('https://www.savieshclub.com/restapi/vendor/image.php');
+
+      // 🖼️ Log selected image path
+      print("Uploading image from path: ${_selectedImage!.path}");
+
       var request = http.MultipartRequest('POST', uri)
         ..fields['folder'] = 'uploads'
         ..files.add(await http.MultipartFile.fromPath('image', _selectedImage!.path));
+
       var response = await request.send();
       var responseData = await response.stream.bytesToString();
+
+      // 📥 Log response body
+      print("Image Upload Response: $responseData");
+
       var data = jsonDecode(responseData);
       if (data['status'] == 'success') {
-        imageUrl = data['data']['url'];
         setState(() {
-          messages.add({
-            "sender_type": "Vendor",
-            "message": imageUrl,
-            "isImage": true,
-            "timestamp": DateTime.now().toString()
-          });
+          imageUrl = data['data']['url'];
+          previewImageUrl = imageUrl;
         });
-        sendMessage();
-        print("Image uploaded successfully: $imageUrl");
       } else {
-        print("Failed to upload image: ${data['message']}");
+        print("Image upload failed: ${data['message'] ?? 'Unknown error'}");
       }
     } catch (e) {
       print('Error uploading image: $e');
     } finally {
-      setState(() {
-        isLoading = false;
-      });
+      setState(() => isLoading = false);
     }
   }
 
-
-  void showImagePickerOptions() {
-    showModalBottomSheet(
+  void showImagePreviewDialog(String url) {
+    showDialog(
       context: context,
-      builder: (context) => Wrap(
-        children: [
-          ListTile(
-            leading: Icon(Icons.camera),
-            title: Text('Camera'),
-            onTap: () {
-              Navigator.pop(context);
-              pickImage(ImageSource.camera);
-            },
-          ),
-          ListTile(
-            leading: Icon(Icons.photo_library),
-            title: Text('Gallery'),
-            onTap: () {
-              Navigator.pop(context);
-              pickImage(ImageSource.gallery);
-            },
-          ),
-        ],
+      builder: (_) => Dialog(
+        backgroundColor: Colors.black,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 350,
+              width: 250,
+              child: Image.network(
+                url,
+                fit: BoxFit.fill,
+              ),
+            ),
+            SizedBox(height: 10),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text("Close", style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget buildMessageItem(dynamic message) {
-    bool isMe = message["sender_type"] == "Vendor";
-    bool isImage = message.containsKey("file_path") && message["file_path"].toString().isNotEmpty;
+    bool isMe = message["sender_type"].toString().toLowerCase() == "vendor";
+    bool isImage = message.containsKey("file_path") &&
+        message["file_path"].toString().isNotEmpty;
+    bool isText = message.containsKey("message") &&
+        message["message"].toString().trim().isNotEmpty;
+
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-          margin: EdgeInsets.symmetric(vertical: 5, horizontal: 10),
-          padding: EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: isMe ? Colors.orange : Colors.grey[300],
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-            children: [
-              isImage
-                  ? Stack(
-                alignment: Alignment.center,
-                children: [
-                  CircularProgressIndicator(), // Loader while image is loading
-                  Image.network(
-                    message["file_path"],
-                    width: 50,
-                    height: 50,
-                    fit: BoxFit.cover,
-                    loadingBuilder: (context, child, loadingProgress) {
-                      if (loadingProgress == null) return child;
-                      return SizedBox(
-                        width: 50,
-                        height: 50,
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    },
-                    errorBuilder: (context, error, stackTrace) => Icon(Icons.error, size: 50, color: Colors.red),
-                  ),
-                ],
-              )
-                  : Text(message["message"] ?? ""),
-              SizedBox(height: 5),
-              Text(
-                message["created_at"] ?? message["uploaded_at"] ?? "",
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-              ),
-            ],
+        margin: EdgeInsets.symmetric(vertical: 5, horizontal: 10),
+        padding: EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          gradient: isMe
+              ? LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xFFB27B2B), Color(0xFFFFEC8A), Color(0xFFB37C2C)],
           )
-
+              : null,
+          color: isMe ? null : Color(0xFF303030),
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(12),
+            bottomLeft: Radius.circular(12),
+            bottomRight: Radius.circular(12),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment:
+          isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            if (isImage)
+              GestureDetector(
+                onTap: () => showImagePreviewDialog(message["file_path"]),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    message["file_path"],
+                    width: 150,
+                    height: 150,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        Icon(Icons.error, size: 50, color: Colors.red),
+                  ),
+                ),
+              ),
+            if (isImage && isText) SizedBox(height: 8),
+            if (isText)
+              Text(
+                message["message"],
+                style: TextStyle(
+                  color: const Color(0xFF545454),
+                  fontSize: 16,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            SizedBox(height: 5),
+            Text(
+              message["created_at"] ?? message["uploaded_at"] ?? "",
+              style: TextStyle(
+                color: const Color(0xFF757474),
+                fontSize: 12,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -226,87 +337,153 @@ class _ChatScreenState extends State<TravalchatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: true,
+      backgroundColor: Colors.black,
       appBar: AppBar(
-          backgroundColor: Color(0xFFF7871B),
-          leading:  IconButton(
-            icon: Icon(Icons.arrow_back, color: Colors.white, size: 22),
-            onPressed: () {
-              Navigator.pop(context);
-            },
-          ),
-          title: Text("Chat with Support",style: TextStyle(fontSize: 18,color: Colors.white),)),
-      body: Column(
-        children: [
-          if (isLoading)
-            Expanded(child: Center(child: CircularProgressIndicator()))
-          else if (error != null)
-            Expanded(child: Center(child: Text("Error: $error")))
-          else ...[
-              Padding(
-                padding: EdgeInsets.all(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        backgroundColor: Color(0xFF303030),
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back_ios, color: Color(0xFFD4AD55), size: 24),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text("Chat with Support",
+            style: TextStyle(fontSize: 18, color: Color(0xFFD4AD55))),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (isLoading)
+              Expanded(child: Center(child: CircularProgressIndicator()))
+            else if (error != null)
+              Expanded(
+                  child: Center(
+                      child: Text("Error: $error", style: TextStyle(color: Colors.white))))
+            else ...[
+                Padding(
+                  padding: EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text("Support Type: ${queryDetails?["support_type"] ?? "N/A"}",
+                          style: TextStyle(
+                              color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+                      SizedBox(height: 5),
+                      RichText(
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                                text: "Description: ",
+                                style: TextStyle(
+                                    color: Color(0xFFE6E6E6), fontWeight: FontWeight.w700)),
+                            TextSpan(
+                                text: queryDetails?["description"] ?? "N/A",
+                                style: TextStyle(color: Color(0xFF999999))),
+                          ],
+                        ),
+                      ),
+                      Text("Status: ${queryDetails?["status"] ?? "N/A"}",
+                          style: TextStyle(color: Colors.grey)),
+                      Text("Created At: ${queryDetails?["created_at"] ?? "N/A"}",
+                          style: TextStyle(color: Color(0xFF999999), fontSize: 12)),
+                      Divider(color: Colors.grey[100]),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: messages.isEmpty
+                      ? Center(
+                      child: Text("No messages yet.", style: TextStyle(color: Colors.white)))
+                      : ListView.builder(
+                    controller: _scrollController,
+                    reverse: true,
+                    padding: EdgeInsets.all(10),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) =>
+                        buildMessageItem(messages[messages.length - 1 - index]),
+                  ),
+                ),
+              ],
+            if (previewImageUrl.isNotEmpty)
+              Container(
+                margin: EdgeInsets.only(bottom: 10),
+                padding: EdgeInsets.all(8),
+                color: Colors.grey[900],
+                child: Row(
                   children: [
-                    SizedBox(height: 10,),
-
-                    Text("Support Type: ${queryDetails?["support_type"] ?? "N/A"}",
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    SizedBox(height: 5),
-                    Text("Description: ${queryDetails?["description"] ?? "N/A"}"),
-                    SizedBox(height: 5),
-                    Text("Status: ${queryDetails?["status"] ?? "N/A"}",
-                        style: TextStyle(color: Colors.grey)),
-                    Text("Created At: ${queryDetails?["created_at"] ?? "N/A"}",
-                        style: TextStyle(color: Colors.grey)),
-                    SizedBox(height: 10,),
-                    Divider(),
+                    GestureDetector(
+                      onTap: () => showImagePreviewDialog(previewImageUrl),
+                      child: Image.network(previewImageUrl,
+                          width: 50, height: 50, fit: BoxFit.cover),
+                    ),
+                    SizedBox(width: 10),
+                    Text("Image ready to send", style: TextStyle(color: Colors.white)),
+                    Spacer(),
+                    IconButton(
+                      icon: Icon(Icons.close, color: Colors.red),
+                      onPressed: () => setState(() {
+                        previewImageUrl = "";
+                        imageUrl = "";
+                      }),
+                    ),
                   ],
                 ),
               ),
-              Expanded(
-                child: messages.isEmpty
-                    ? Center(child: Text("No messages yet."))
-                    : ListView.builder(
-                  padding: EdgeInsets.all(10),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) => buildMessageItem(messages[index]),
-                ),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.black,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
               ),
-            ],
-          Padding(
-            padding: EdgeInsets.all(10),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: Icon(Icons.add, color: Colors.orange),
-                  onPressed: showImagePickerOptions,
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _messageController,
-                    decoration: InputDecoration(
-                      hintText: "Type your message...",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _messageController,
+                      decoration: InputDecoration(
+                        hintText: "Type your message...",
+                        filled: true,
+                        fillColor: Colors.grey,
+                        suffixIcon: IconButton(
+                          icon: Icon(Icons.attachment, color: AppColors.yellowHead),
+                          onPressed: () => pickImage(ImageSource.gallery),
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(80),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding:
+                        EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                       ),
                     ),
                   ),
-                ),
-                IconButton(
-                  icon: Icon(Icons.send, color: Colors.orange),
-                  onPressed: () {
-                    print("Send button pressed: ${_messageController.text}");
-                    if (_messageController.text.isNotEmpty) {
+                  SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () {
                       message = _messageController.text;
-                      sendMessage();
-                    }
-                  },
-                )
-
-              ],
+                      if (message.isNotEmpty || imageUrl.isNotEmpty) {
+                        sendMessage();
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text("Please type a message or attach an image.")),
+                        );
+                      }
+                    },
+                    child: Container(
+                      width: 49,
+                      height: 49,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: [Color(0xFFB27B2B), Color(0xFFFFEC8A), Color(0xFFB37C2C)],
+                        ),
+                      ),
+                      child: Icon(Icons.send, color: Color(0xFF777474)),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

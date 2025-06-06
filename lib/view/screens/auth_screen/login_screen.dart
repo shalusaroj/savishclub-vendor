@@ -1,53 +1,49 @@
 import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:savishclub_vendor/view/screens/auth_screen/forgot_password_screen.dart';
-import 'package:savishclub_vendor/view/screens/auth_screen/sinup_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../../../viewmodel/Auth_view_model.dart';
+import '../../../widgets/header_container.dart';
+import '../../../widgets/login_form_card.dart';
 import '../dashbord.dart';
 
 class AuthLoginScreen extends StatefulWidget {
-  const AuthLoginScreen({Key? key}) : super(key: key);
+  const AuthLoginScreen({super.key});
 
   @override
   State<AuthLoginScreen> createState() => _AuthLoginScreenState();
 }
 
 class _AuthLoginScreenState extends State<AuthLoginScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-  bool _obscurePassword = true;
-  bool _rememberMe = false;
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    // Load credentials when screen is initialized
     context.read<AuthViewModel>().loadCredentials();
+  }
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
   }
 
   Future<void> _callLoginAPI(String email, String password) async {
     try {
-      // Show a loading indicator
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (BuildContext context) {
-          return const Center(
-            child: CircularProgressIndicator(),
-          );
-        },
+        builder: (_) => const Center(child: CircularProgressIndicator()),
       );
 
-      // Get FCM Device Token (Device ID)
       String? fcmToken = await FirebaseMessaging.instance.getToken();
-      print('FCM Token: $fcmToken'); // Debugging output
 
       final response = await http.post(
         Uri.parse('https://www.savieshclub.com/restapi/vendor/login.php'),
@@ -55,72 +51,59 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
         body: json.encode({
           'email': email,
           'password': password,
-          'device_id': fcmToken,  // Send device ID to server
+          'device_id': fcmToken,
         }),
       );
 
-      Navigator.of(context).pop(); // Close the loading dialog
+      Navigator.of(context).pop(); // Close loading spinner
+
+      final String responseBody = response.body;
+      print('Response body: $responseBody');
 
       if (response.statusCode == 200) {
-        final Map<String, dynamic> data = json.decode(response.body);
-        print('Response Body: $data'); // Debugging output
+        final data = json.decode(responseBody);
 
         if (data['status'] == 'error') {
           _showErrorDialog(data['message']);
         } else if (data['message'] == 'Login successful') {
-          // Extract vendor_id and convert to string
-          String vendorId = data['vendor_id'].toString();
-          print('Vendor ID: $vendorId'); // Debugging output
-
-          // Show success dialog
-          _showLoginSuccessDialog();
-
-          // Save login details & FCM token in SharedPreferences
           SharedPreferences prefs = await SharedPreferences.getInstance();
           prefs.setString('email', email);
           prefs.setString('password', password);
-          prefs.setString('vendor_id', vendorId);
+          prefs.setString('vendor_id', data['vendor_id'].toString());
           prefs.setString('fcm_token', fcmToken ?? '');
+
+          _showLoginSuccessDialog();
+        } else {
+          print('Unexpected success response: $data');
         }
       } else {
-        print('Error: ${response.statusCode}');
+        print('Login failed: ${response.statusCode}');
       }
     } catch (e) {
-      print('Exception: $e');
+      print('Login error: $e');
     }
   }
 
-// Show Error Dialog
   void _showErrorDialog(String message) {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (BuildContext context) {
+      builder: (_) {
         Future.delayed(const Duration(seconds: 2), () {
           Navigator.of(context).pop();
         });
         return AlertDialog(
           backgroundColor: Colors.redAccent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.warning_amber_rounded,
-                size: 50,
-                color: Colors.white,
-              ),
+              const Icon(Icons.warning_amber_rounded, size: 50, color: Colors.white),
               const SizedBox(height: 12),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
               ),
             ],
           ),
@@ -129,219 +112,197 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
     );
   }
 
-
-
   void _showLoginSuccessDialog() {
     showDialog(
       context: context,
-      barrierDismissible: false, // Prevent closing dialog when tapping outside
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('Login Successful'),
-          content: Text('You have logged in successfully.'),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop(); // Close the dialog
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (context) => DashBoardScreen()),
-                );
-              },
-              child: Text('OK'),
+      barrierDismissible: false,
+      builder: (_) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          width: 265,
+          height: 226,
+          padding: const EdgeInsets.all(20),
+          decoration: ShapeDecoration(
+            color: const Color(0xFF101010),
+            shape: RoundedRectangleBorder(
+              side: const BorderSide(
+                width: 0.5,
+                color: Color(0xFFFEEB89),
+              ),
+              borderRadius: BorderRadius.circular(22),
             ),
-          ],
-        );
-      },
+            shadows: const [
+              BoxShadow(
+                color: Color(0x3F000000),
+                blurRadius: 4,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Icon(Icons.check_circle, size: 60, color: Color(0xFFFEEB89)),
+              const Text(
+                'Login Successful',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(builder: (_) => DashBoardScreen()),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Color(0xFFFEEB89),
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  child: Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final authViewModel = context.watch<AuthViewModel>();
-
-    return Scaffold(
-      body: SingleChildScrollView(
-        child: SizedBox(
-          height: MediaQuery.of(context).size.height,
-          width: MediaQuery.of(context).size.width,
-          child: Stack(
-            children: [
-              // Background Image and Gradient
-              Image.asset("assets/images/authlogin.png", fit: BoxFit.cover, height: 500, width: MediaQuery.of(context).size.width),
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Colors.black.withOpacity(0.6), Colors.black.withOpacity(0.3)],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
+    return WillPopScope(
+      onWillPop: () async {
+        showDialog(
+          context: context,
+          builder: (BuildContext context) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFF101010), // Dark background matching Group3602
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22), // Optional: Set border radius if you want rounded corners
+                side: BorderSide(
+                  color: const Color(0xFFFEEB89), // Golden border color
+                  width: 2.0, // Border width
+                ),
+              ),
+              title: Text(
+                "AlertDialog".tr,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              content: Text(
+                "AlertDialog1".tr,
+                style: TextStyle(
+                  color: Colors.white70,
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    SystemNavigator.pop();
+                  },
+                  child: Text(
+                    "AlertDialog3".tr,
+                    style: TextStyle(
+                      color: const Color(0xFFFEEB89), // Golden color for consistency
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-              ),
-              // UI Components
-              Positioned(
-                top: MediaQuery.of(context).padding.top + 16,
-                left: 16,
-                child: IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  icon: Icon(Icons.arrow_back, color: Colors.white, size: 28),
-                ),
-              ),
-              // Bottom Login Form
-              Positioned(
-                top: MediaQuery.of(context).size.height * 0.54,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.only(topLeft: Radius.circular(22), topRight: Radius.circular(22)),
-                    boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, -3))],
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                  },
+                  child: Text(
+                    "AlertDialog2".tr,
+                    style: TextStyle(
+                      color: const Color(0xFFFEEB89), // Golden color for consistency
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  child: SingleChildScrollView(
-                    child: Form(
-                      key: authViewModel.formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text('Welcome Back!', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w600, color: Colors.black)),
-                          Text('Sign in to continue', style: TextStyle(fontSize: 15, color: Colors.grey, fontWeight: FontWeight.w400)),
-                          SizedBox(height: 24),
-                          // Email Field
-                          TextFormField(
-                            controller: _emailController, // Email controller
-                            keyboardType: TextInputType.emailAddress,
-                            decoration: InputDecoration(
-                              labelText: 'Email Address',
-                              prefixIcon: Icon(Icons.email_outlined),
-                              border: OutlineInputBorder(),
-                            ),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Please enter your email';
-                              }
-                              if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(value)) {
-                                return 'Please enter a valid email address';
-                              }
-                              return null;
-                            },
-                          ),
+                ),
+              ],
+            );
+          },
+        );
 
-                          SizedBox(height: 12,),
 
-                          TextFormField(
-                            controller: _passwordController, // Password controller
-                            obscureText: _obscurePassword,
-                            decoration: InputDecoration(
-                              labelText: 'Password',
-                              prefixIcon: Icon(Icons.lock_outline),
-                              suffixIcon: IconButton(
-                                icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility),
-                                onPressed: () {
-                                  setState(() {
-                                    _obscurePassword = !_obscurePassword;
-                                  });
-                                },
-                              ),
-                              border: OutlineInputBorder(),
-                            ),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Please enter your password';
-                              }
-                              if (value.length < 6) {
-                                return 'Password must be at least 6 characters';
-                              }
-                              return null;
-                            },
-                          ),
-
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return false;
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: Image.asset(
+                'assets/images/Login.png',
+                fit: BoxFit.cover,
+              ),
+            ),
+            GestureDetector(
+              onTap: () => FocusScope.of(context).unfocus(),
+              child: SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      reverse: true, // ✅ ensures focus fields stay visible
+                      padding: EdgeInsets.only(
+                        left: 16,
+                        right: 16,
+                        top: 42,
+                        bottom: MediaQuery.of(context).viewInsets.bottom,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: IntrinsicHeight(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Center(
+                                child: Image.asset(
+                                  'assets/images/logo.png',
+                                  width: 120,
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+
+                              Stack(
+                                clipBehavior: Clip.none,
                                 children: [
-                                  Checkbox(
-                                    value: authViewModel.rememberMe,
-                                    onChanged: (value) {
-                                      authViewModel.rememberMe = value!;
-                                    },
+                                  LoginHeaderContainer(title: 'Login'),
+                                  LoginFormFields(
+                                    emailController: emailController,
+                                    passwordController: passwordController,
+                                    onLogin: _callLoginAPI,
                                   ),
-                                  Text('Remember me'),
                                 ],
                               ),
-                              TextButton(
-                                onPressed: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (context) => ForgotPasswordScreen()),
-                                  );
-                                },
-                                child: Text('Forgot Password?', style: TextStyle(color: Colors.blue)),
-                              ),
+                              const SizedBox(height: 20),
                             ],
                           ),
-
-                          ElevatedButton(
-                            onPressed: () {
-                              // Get the email and password from the text fields
-                              String email = _emailController.text.trim();
-                              String password = _passwordController.text.trim();
-
-                              // Call the API function
-                              _callLoginAPI(email, password);
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFF7871B),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                            ),
-                            child: const Text(
-                              'Login',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          SizedBox(height: 10),
-
-                          Center(
-                            child: RichText(
-                              text: TextSpan(
-                                text: "Don't have an account? ",
-                                style: TextStyle(fontSize: 16, color: Colors.black),
-                                children: [
-                                  TextSpan(
-                                    text: 'Sign Up',
-                                    style: TextStyle(fontSize: 16, color: Colors.blue, fontWeight: FontWeight.bold),
-                                    recognizer: TapGestureRecognizer()
-                                      ..onTap = () {
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(builder: (context) => SinupScreen()),
-                                        );
-                                      },
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

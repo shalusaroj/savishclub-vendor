@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:savishclub_vendor/view/screens/Finacial_Chat_screen.dart';
-import 'package:savishclub_vendor/view/screens/FinancialSupport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-
-
+import '../../widgets/backbutton.dart';
+import '../../widgets/create_query_button.dart';
+import '../../widgets/financial_support_listview.dart';
+import 'dashbord.dart';
 
 class FinancialSupportScreenList extends StatefulWidget {
   @override
@@ -16,18 +15,46 @@ class FinancialSupportScreenList extends StatefulWidget {
 class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
   List<dynamic> queries = [];
   bool isLoading = true;
+  bool isLoadingMore = false;
+  bool hasMore = true;
+  int currentPage = 1;
+  final int limit = 10; // items per page
   String? error;
+
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    fetchQueries();
+    fetchQueries(page: currentPage);
+
+    _scrollController.addListener(() {
+      if (_scrollController.position.pixels >=
+          _scrollController.position.maxScrollExtent - 200 &&
+          !isLoadingMore &&
+          hasMore &&
+          !isLoading) {
+        fetchMoreQueries();
+      }
+    });
   }
 
-  Future<void> fetchQueries() async {
-    setState(() {
-      isLoading = true;
-    });
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> fetchQueries({int page = 1}) async {
+    if (page == 1) {
+      setState(() {
+        isLoading = true;
+        error = null;
+        queries = [];
+        hasMore = true;
+      });
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -39,132 +66,183 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
       }
       setState(() {
         isLoading = false;
+        isLoadingMore = false;
       });
       return;
     }
 
-    String url = "https://www.savieshclub.com/restapi/vendor/financial-support.php?action=get_queries&vendor_id=$vendorId";
+    final url =
+        "https://www.savieshclub.com/restapi/vendor/financial-support.php?action=get_queries&vendor_id=$vendorId&page=$page&limit=$limit";
+
+    final headers = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    };
+
+    print("📤 Request URL: $url");
+
+
     try {
-      final response = await http.get(Uri.parse(url));
-      print("Response Body: ${response.body}"); // Logging response body
+      final response = await http.get(Uri.parse(url),
+        headers: headers,
+      );
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data["status"] == "success") {
+          final List<dynamic> fetchedQueries = data["queries"] ?? [];
+
           setState(() {
-            queries = data["queries"];
+            if (page == 1) {
+              queries = fetchedQueries;
+            } else {
+              queries.addAll(fetchedQueries);
+            }
             isLoading = false;
+            isLoadingMore = false;
+
+            hasMore = fetchedQueries.length == limit;
+            currentPage = page;
           });
         } else {
           throw Exception("Failed to fetch queries");
         }
       } else {
-        throw Exception("Error: \${response.statusCode}");
+        throw Exception("Error: ${response.statusCode}");
       }
     } catch (e) {
       setState(() {
         error = e.toString();
         isLoading = false;
+        isLoadingMore = false;
       });
     }
   }
 
+  Future<void> fetchMoreQueries() async {
+    if (!hasMore) return;
+    setState(() {
+      isLoadingMore = true;
+    });
+    await fetchQueries(page: currentPage + 1);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Color(0xFFF7871B),
-          leading:  IconButton(
-            icon: Icon(Icons.arrow_back, color: Colors.white, size: 22),
-            onPressed: () {
-              Navigator.pop(context);
-            },
-          ),
-          title: Text("Financial Support List",style: TextStyle(fontSize: 18,color: Colors.white),)),
-          body: isLoading
-          ? Center(child: CircularProgressIndicator())
-          : error != null
-          ? Center(child: Text("Error: $error"))
-          : queries.isEmpty
-          ? Center(child: Text("No queries found."))
-          : ListView.builder(
-              itemCount: queries.length,
-              itemBuilder: (context, index) {
-                final query = queries[index];
-                return InkWell(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => FinacialChatScreen(supportId: query["id"]),
-                      ),
-                    );
-                  },
-                  child: Card(
-                    margin: EdgeInsets.all(8),
-                    child: ListTile(
-                      title: Text(
-                        query["support_type"] ?? "No Title",
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text("Description: ${query["description"] ?? "No Description"}"),
-                          Text("Created At: ${query["created_at"] ?? "N/A"}",
-                              style: TextStyle(color: Colors.grey)),
-                        ],
-                      ),
-                      trailing: Chip(
-                        label: Text(query["status"] ?? "Unknown"),
-                        backgroundColor: query["status"] == "Pending" ? Colors.orange : Colors.green,
-                        labelStyle: TextStyle(color: Colors.white),
+    return  WillPopScope(
+      onWillPop: () async {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (context) => DashBoardScreen()),
+        );
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xFF101010),
+        body: Padding(
+          padding: const EdgeInsets.only(left: 16.0, right: 16),
+          child: Column(
+            children: [
+              const SizedBox(height: 60),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Row(
+                    children: [
+                      BackButtonWidget(),
+                    ],
+                  ),
+                  Center(
+                    child: Text(
+                      'Financial Support List',
+                      style: TextStyle(
+                        color: const Color(0xFFFEEB89),
+                        fontSize: 20,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                );
-              }
-
+                ],
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : error != null
+                    ? Center(
+                  child: Text(
+                    "Error: $error",
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                )
+                    : queries.isEmpty
+                    ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        height: 190,
+                        width: 180,
+                        child: Image.asset(
+                          "assets/images/kahtaempty.png",
+                          fit: BoxFit.fill,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        "No queries found yet.",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+                    : NotificationListener<ScrollNotification>(
+                  onNotification: (scrollNotification) {
+                    if (scrollNotification.metrics.pixels >=
+                        scrollNotification.metrics.maxScrollExtent -
+                            200 &&
+                        !isLoadingMore &&
+                        hasMore &&
+                        !isLoading) {
+                      fetchMoreQueries();
+                    }
+                    return false;
+                  },
+                  child: Stack(
+                    children: [
+                      FinancialSupportList(queries: queries),
+                      if (isLoadingMore)
+                        Positioned(
+                          bottom: 10,
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius:
+                                BorderRadius.circular(10),
+                              ),
+                              child: const CircularProgressIndicator(),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
           ),
-
-      bottomNavigationBar: Container(
-        padding: EdgeInsets.symmetric(vertical: 12, horizontal: 18),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black12,
-              blurRadius: 5,
-              spreadRadius: 1,
-              offset: Offset(0, -2),
-            )
-          ],
         ),
-        child: ElevatedButton(
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => FinancialsupportForm()),
-            );
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.orange,
-            padding: EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28.0),
-            ),
-          ),
-          child: Text(
-            "Create Query",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
+        bottomNavigationBar: const CreateQueryButton(),
       ),
-
-
     );
   }
 }

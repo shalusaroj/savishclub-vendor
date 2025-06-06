@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/add_party_screen.dart';
-import 'package:savishclub_vendor/view/screens/khata_book_screen.dart';
+import 'package:savishclub_vendor/view/screens/single_cus_supplier_screen.dart';
 import 'dart:convert';
-
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../widgets/coloors.dart';
+import 'khata_book_screen.dart';
+
 class ProfileDetailsScreen extends StatefulWidget {
-  final String userId; // Accept userId instead of phoneNumber
+  final String userId;
 
   const ProfileDetailsScreen({super.key, required this.userId});
 
@@ -26,9 +28,8 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
   String address1 = "N/A";
   String address2 = "N/A";
 
-  bool isLoading = true; // To manage loading state
-  int? userId; // API se aane wala user_id
-
+  bool isLoading = true;
+  int? userId;
 
   @override
   void initState() {
@@ -46,10 +47,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
     print("🔹 Request URL: $url");
 
     try {
-      final response = await http.get(
-        Uri.parse(url),
-        headers: {'Content-Type': 'application/json'},
-      );
+      final response = await http.get(Uri.parse(url));
 
       print("✅ Response Status: ${response.statusCode}");
       print("📌 Response Body: ${response.body}");
@@ -58,7 +56,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
         final data = json.decode(response.body);
 
         setState(() {
-          userId = data['user_id']; // ✅ user_id store ho raha hai
+          userId = data['user_id'];
           partyName = data['name'] ?? "N/A";
           userType = data['customer_type'] ?? "N/A";
           phoneNumber = data['phone_number'] ?? "N/A";
@@ -71,12 +69,12 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
           isLoading = false;
         });
 
-        print("✅ Stored user_id: $userId, vendor_id: $vendorId"); // Debug ke liye
+        print("✅ Stored user_id: $userId, vendor_id: $vendorId");
       } else {
         setState(() => isLoading = false);
       }
     } catch (e) {
-      print("❌ Exception: $e");
+      print("❌ Exception while fetching user: $e");
       setState(() => isLoading = false);
     }
   }
@@ -87,22 +85,27 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
 
     if (userId == null || vendorId == null) {
       print("❌ Error: user_id or vendor_id is null, cannot delete");
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Error: Unable to delete user")),
-      );
+      showErrorDialog("Error: Unable to delete user");
       return;
     }
 
     final String url = 'https://www.savieshclub.com/restapi/vendor/khatabookDelete.php';
+    final Map<String, dynamic> requestBody = {
+      "user_id": userId.toString(),
+      "vendor_id": vendorId,
+    };
 
-    print("🗑️ Attempting to delete user with ID: $userId and vendor ID: $vendorId");
+    print("🗑️ Attempting DELETE");
+    print("📤 Request Body: ${json.encode(requestBody)}");
 
     try {
-      final response = await http.delete(
-        Uri.parse(url),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({"user_id": userId, "vendor_id": vendorId}),
-      );
+      final uri = Uri.parse(url);
+      final request = http.Request("DELETE", uri)
+        ..headers.addAll({'Content-Type': 'application/json'})
+        ..body = json.encode(requestBody);
+
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
 
       print("✅ Response Status: ${response.statusCode}");
       print("📌 Response Body: ${response.body}");
@@ -112,70 +115,41 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
         bool isSuccess = data['success'] ?? false;
 
         if (isSuccess) {
-          print("🎉 User Deleted Successfully: ID $userId");
-
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("User deleted successfully")),
-          );
-
-          // ✅ Navigate to KhataBookScreen after deletion
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => KhataBookScreen()), // 👈 Navigate here
-          );
+          showSuccessDialog();
         } else {
-          String errorMessage = data['message'] ?? "Failed to delete user";
-          print("❌ Deletion Failed: $errorMessage");
-
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(errorMessage)),
-          );
+          print("❌ Delete failed: ${data['message']}");
+          showErrorDialog(data['message'] ?? "Unable to delete user");
         }
       } else {
-        print("❌ API Error: ${response.statusCode}");
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error: ${response.statusCode}")),
-        );
+        showErrorDialog("Error: ${response.statusCode}");
       }
     } catch (e) {
-      print("❌ Exception: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("An error occurred")),
-      );
+      print("❌ Exception during delete: $e");
+      showErrorDialog("An error occurred while deleting");
     }
   }
 
-  void confirmDelete() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? vendorId = prefs.getString('vendor_id'); // ✅ Fetch vendorId
-
-    if (userId == null || vendorId == null) {
-      print("❌ Error: Missing user_id or vendor_id");
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Error: Unable to delete user")),
-      );
-      return;
-    }
-
+  void showSuccessDialog() {
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (BuildContext context) {
         return AlertDialog(
-          title: const Text("Confirm Deletion"),
-          content: const Text("Are you sure you want to delete this user?"),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: const Text("Success"),
+          content: const Text("User deleted successfully",style: TextStyle(color: Colors.grey),),
+          backgroundColor: Colors.black,
+          titleTextStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.green),
+          contentTextStyle: const TextStyle(fontSize: 16, color: Colors.grey),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel"),
-            ),
-            TextButton(
               onPressed: () {
-                deleteUser(); // ✅ `userId` aur `vendorId` automatically pass honge
+                Navigator.of(context).pop();
+                Navigator.of(context).pushReplacement(MaterialPageRoute(
+                  builder: (context) => const KhataBookScreen(reload: true), // <-- pass reload true
+                ));
               },
-              child: const Text(
-                "Delete",
-                style: TextStyle(color: Colors.red),
-              ),
+              child: const Text("OK"),
             ),
           ],
         );
@@ -183,101 +157,166 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
     );
   }
 
+  void showErrorDialog(String message) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: const Text("Error"),
+          content: Text(message),
+          backgroundColor: Colors.black,
+          titleTextStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.red),
+          contentTextStyle: const TextStyle(fontSize: 16, color: Colors.grey),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child:  Text("OK", style: TextStyle(fontSize: 16, color:AppColors.yellowHead),),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void confirmDelete() async {
+    bool confirm = await showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          backgroundColor: Colors.black,
+          title: const Text("Confirm Deletion", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.grey)),
+          content: const Text("Are you sure you want to delete this user?", style: TextStyle(fontSize: 16, color: Colors.grey)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child:  Text("Cancel",style: TextStyle(color: AppColors.yellowHead)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text("Delete", style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm == true) {
+      deleteUser();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.black,
       appBar: AppBar(
         title: Text(
           "${userType.isNotEmpty ? userType[0].toUpperCase() + userType.substring(1) : ''} Profile",
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-          ),
+          style: const TextStyle(color: AppColors.yellowHead, fontSize: 18, fontWeight: FontWeight.w800),
         ),
         backgroundColor: Colors.black,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
-          onPressed: () {
-            Navigator.pop(context);
-          },
+          icon: const Icon(Icons.arrow_back_ios, color: AppColors.yellowHead, size: 24),
+          onPressed: () => Navigator.pop(context),
         ),
       ),
       body: isLoading
-          ? const Center(child: CircularProgressIndicator()) // Show loader while fetching data
+          ? const Center(child: CircularProgressIndicator())
           : Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.only(left: 16.0, right: 16, top: 50),
         child: Card(
           elevation: 5,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12)),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircleAvatar(
-                  radius: 40,
-                  backgroundColor: Colors.blueGrey,
-                  child:
-                  Icon(Icons.person, size: 50, color: Colors.white),
-                ),
-                const SizedBox(height: 16),
-                profileInfo("Name", partyName),
-                profileInfo("Phone Number", phoneNumber),
-                profileInfo("GSTIN", gstin),
-                profileInfo("pincode", pincode),
-                profileInfo("city", city),
-                profileInfo("state", state),
-                profileInfo("address1", address1),
-                profileInfo("address2", address2),
-
-                const SizedBox(height: 30),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => AddPartyScreen(
-                              userId: widget.userId, // ✅ Pass only if available
-                            ), // ✅ Pass phone number
+          color: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment(0.5, -1.64),
+                end: Alignment(0.5, 1.0),
+                colors: [AppColors.charcoal, AppColors.charcoalDark],
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment(0.50, -1.64),
+                        end: Alignment(0.50, 1.00),
+                        colors: [Colors.white.withAlpha(153), const Color(0x19676767)],
+                      ),
+                      border: Border.all(width: 0.5, color: const Color(0x5BD4AD55)),
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.person_outline, size: 50, color: AppColors.yellowHead),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  profileInfo("Name", partyName),
+                  profileInfo("Phone Number", phoneNumber),
+                  profileInfo("GSTIN", gstin),
+                  profileInfo("pincode", pincode),
+                  profileInfo("city", city),
+                  profileInfo("state", state),
+                  profileInfo("address1", address1),
+                  profileInfo("address2", address2),
+                  const SizedBox(height: 30),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () async {
+                          final result = await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => AddPartyScreen(userId: widget.userId),
+                            ),
+                          );
+                          if (result == true) {
+                            await fetchKhatabookUser();
+                            setState(() {});
+                          }
+                        },
+                        icon: const Icon(Icons.edit, color: AppColors.yellowHead, size: 16),
+                        label: const Text("Edit Profile", style: TextStyle(color: AppColors.yellowHead)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.black45,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                            side: const BorderSide(color: AppColors.yellowHead, width: 1.5),
                           ),
-                        );
-
-                      },
-                      icon: const Icon(Icons.edit, color: Colors.white, size: 16),
-                      label: const Text("Edit Profile"),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.black45,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                      ),
-                    ),
-
-                    ElevatedButton.icon(
-                      onPressed: confirmDelete, // Call delete function
-                      icon: const Icon(Icons.delete_outline,
-                          color: Colors.red, size: 16),
-                      label: const Text("Delete"),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: Colors.red,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                          side: const BorderSide(
-                              color: Colors.red, width: 1.5), // Red border
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                         ),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 12),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      ElevatedButton.icon(
+                        onPressed: confirmDelete,
+                        icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                        label: const Text("Delete"),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: Colors.red,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                            side: const BorderSide(color: Colors.red, width: 1.5),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 30),
+                ],
+              ),
             ),
           ),
         ),
@@ -291,14 +330,14 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label,
-              style: const TextStyle(
-                  fontSize: 16, fontWeight: FontWeight.w600, color: Colors.grey)),
+          Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.grey)),
           Flexible(
-              child: Text(value,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.right)),
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey),
+              textAlign: TextAlign.right,
+            ),
+          ),
         ],
       ),
     );

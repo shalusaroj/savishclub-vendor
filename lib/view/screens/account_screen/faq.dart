@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
+import '../../../widgets/backbutton.dart';
+
 class FaqScreen extends StatefulWidget {
   const FaqScreen({Key? key}) : super(key: key);
 
@@ -64,7 +66,7 @@ class _TermsScreenState extends State<FaqScreen> {
         style: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.bold,
-          color: Colors.black87,
+          color: Color(0xFFE6E6E6),
         ),
       ));
 
@@ -74,7 +76,7 @@ class _TermsScreenState extends State<FaqScreen> {
         style: const TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.normal,
-          color: Colors.black54,
+          color: Color(0xFFE6E6E6),
         ),
       ));
     }
@@ -85,52 +87,41 @@ class _TermsScreenState extends State<FaqScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[100],
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back,
-            size: 26,
-            color: Colors.white,
-          ),
-          onPressed: () {
-            Navigator.pop(context);
-          },
-        ),
-        title: const Text(
-          "FAQs",
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w500,
-            color: Colors.white,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.shopping_cart_outlined,
-              size: 26,
-              color: Colors.white,
-            ),
-            onPressed: () {
-              print("Cart icon pressed");
-            },
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 40),
-        child: SingleChildScrollView(
-          child: termsContent == null
-              ? const Center(
-            child: CircularProgressIndicator(),
-          )
-              : RichText(
-            text: TextSpan(
-              children: termsContent!,
-            ),
+      backgroundColor: Colors.black,
+      body: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.only(left: 18.0,right: 18),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 60),
+              Row(
+                children: [
+                  const BackButtonWidget(),
+                  const SizedBox(width: 40),
+                  const Text(
+                    'FAQs',
+                    style: TextStyle(
+                      color: Color(0xFFFEEB89),
+                      fontSize: 20,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 40),
+              termsContent == null
+                  ? const Center(
+                child: CircularProgressIndicator(),
+              )
+                  : RichText(
+                text: TextSpan(
+                  children: termsContent!,
+                ),
+              ),
+            ],
           ),
         ),
       ),

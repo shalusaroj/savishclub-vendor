@@ -1,10 +1,13 @@
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:savishclub_vendor/view/screens/invitescreen.dart';
 import 'package:savishclub_vendor/view/screens/requestscreen.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/BottomPopContent.dart';
+import '../../widgets/RejectReasonBottomSheet.dart';
+import '../../widgets/coloors.dart';
+import 'dashbord.dart';
 
 class CrossBrandingHome extends StatefulWidget {
   const CrossBrandingHome({super.key});
@@ -13,14 +16,14 @@ class CrossBrandingHome extends StatefulWidget {
   _CrossBrandingHomeState createState() => _CrossBrandingHomeState();
 }
 
-class _CrossBrandingHomeState extends State<CrossBrandingHome> {
-  final List<Map<String, String>> shopData = [
-    {"name": "Shop A", "minOrder": "₹200", "coupon": "SAVE50", "discount": "₹50", "ExpiryDate":"1/03/2025"},
-    {"name": "Shop B", "minOrder": "₹300", "coupon": "OFF30", "discount": "₹30", "ExpiryDate":"1/03/2025"},
-    {"name": "Shop C", "minOrder": "₹150", "coupon": "DEAL20", "discount": "₹20", "ExpiryDate":"1/03/2025"},
-    {"name": "Shop D", "minOrder": "₹250", "coupon": "SHOP10", "discount": "₹10", "ExpiryDate":"1/03/2025"},
-    {"name": "Shop E", "minOrder": "₹350", "coupon": "LUCKY100", "discount": "₹100", "ExpiryDate":"1/03/2025"},
-  ];
+class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTickerProviderStateMixin {
+
+  late TabController _tabController;
+  late ScrollController _requestsReceivedController = ScrollController();
+  late ScrollController _myRequestsController = ScrollController();
+  late ScrollController _runningCouponsController = ScrollController();
+  late ScrollController _myActiveCouponsController = ScrollController();
+  late ScrollController _pendingApprovalController = ScrollController();
 
   List<Map<String, dynamic>> runningCoupons = [];
   List<Map<String, dynamic>> pendingCoupons = [];
@@ -28,31 +31,29 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
   List<Map<String, dynamic>> requestsReceived = [];
   List<Map<String, dynamic>> runningOtherVendors = [];
   bool isLoading = true; //
-
-
-  final List<Map<String, String>> coupons = [
-    {"coupon": "SAVE50", "discount": "₹50","ExpiryDate":"1/03/2025"},
-    {"coupon": "OFF30", "discount": "₹30", "ExpiryDate":"1/03/2025"},
-    {"coupon": "DEAL20", "discount": "₹20", "ExpiryDate":"1/03/2025"},
-  ];
+  int limit = 5;
+  int offset = 0;
+  bool hasMoreData = true;
+  bool isLoadingMore = false;
+  String _searchQuery = '';
+  String _selectedStatusFilter = 'all';
+  bool _isInviteProcessing = false;
 
   void cancelInviteForRequest(int index) {
-    String approvalId = myRequests[index]['id'].toString(); // Extracting 'id' from the list
+    String approvalId = myRequests[index]['id'].toString();
     print("📤 Canceling Invite for Approval ID: $approvalId");
-    cancelInvite(approvalId); // Calling API with extracted ID
+    cancelInvite(approvalId, index); // Pass the index too
   }
 
-
-
-  Future<void> cancelInvite(String approvalId) async {
+  Future<void> cancelInvite(String approvalId, int index) async {
     final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/cancel_invite.php';
 
     final Map<String, String> requestBody = {
-      'approval_id': approvalId,  // Sending approval_id as form-data
+      'approval_id': approvalId,
     };
 
     print("📤 Sending Cancel Invite Request...");
-    print("📦 Request Body: ${requestBody.toString()}"); // ✅ Log request body
+    print("📦 Request Body: $requestBody");
 
     try {
       final response = await http.post(
@@ -67,6 +68,15 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
 
       if (response.statusCode == 200) {
         print("✅ Response Body: ${response.body}");
+
+        // Remove locally from myRequests
+        setState(() {
+          if (index >= 0 && index < myRequests.length) {
+            myRequests.removeAt(index);
+            print("✅ Invite removed from myRequests at index $index");
+          }
+        });
+
       } else {
         print("❌ Failed to cancel invite. Status Code: ${response.statusCode}");
         print("❌ Error Response Body: ${response.body}");
@@ -76,9 +86,51 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
     }
   }
 
-  Future<void> fetchVendorCoupons() async {
+
+  Future<bool> deleteCoupon(String couponId) async {
+    final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/deleteCoupon.php';
+
+    try {
+      final response = await http.post(
+        Uri.parse(apiUrl),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: {
+          'coupon_id': couponId,
+        },
+      );
+
+      if (response.statusCode == 200) {
+        print("✅ Coupon deleted successfully");
+        return true;
+      } else {
+        print("❌ Failed to delete coupon. Status Code: ${response.statusCode}");
+        print("Response body: ${response.body}");
+        return false;
+      }
+    } catch (e) {
+      print("⚠️ Exception occurred while deleting coupon: $e");
+      return false;
+    }
+  }
+
+  Future<void> fetchVendorCoupons({int? newOffset}) async {
+    if (isLoadingMore) return;
+
     setState(() {
-      isLoading = true; // ✅ Start loading
+      isLoadingMore = true;
+      if (newOffset == 0 || newOffset == null) {
+        isLoading = true;
+        myRequests.clear();
+        runningCoupons.clear();
+        pendingCoupons.clear();
+        requestsReceived.clear();
+        runningOtherVendors.clear();
+
+        print('running::::$runningCoupons');
+
+      }
     });
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -89,46 +141,81 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
         SnackBar(content: Text('Vendor ID not found. Please log in again.')),
       );
       setState(() {
-        isLoading = false; // ✅ Stop loading on error
+        isLoading = false;
+        isLoadingMore = false;
       });
       return;
     }
 
-    final String apiUrl = "https://www.savieshclub.com/restapi/vendor/get_vendor_coupons.php?vendor_id=$vendorId";
+    int currentOffset = newOffset ?? offset;
+
+    final String apiUrl =
+        "https://www.savieshclub.com/restapi/vendor/get_vendor_coupons.php?vendor_id=$vendorId&limit=$limit&offset=$currentOffset";
+    final headers = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    };
+    print("requestURL :: $apiUrl");
 
     try {
-      final response = await http.get(Uri.parse(apiUrl));
+      final response = await http.get(Uri.parse(apiUrl),
+        headers: headers,
+
+      );
+
+      // <-- Add print statement here
+      print('Response status: ${response.statusCode}');
+      print('Response body: ${response.body}');
 
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
 
+        final requestsMadeData = responseData["requests_made"]?["data"] ?? [];
+        final runningCouponsData = responseData["running_coupons"]?["data"] ?? [];
+        final pendingCouponsData = responseData["pending_admin_approval"]?["data"] ?? [];
+        final requestsReceivedData = responseData["requests_received"]?["data"] ?? [];
+        final runningOtherVendorsData = responseData["running_other_vendors"]?["data"] ?? [];
+
+
+
+
         setState(() {
-          myRequests = List<Map<String, dynamic>>.from(responseData["requests_made"] ?? []);
-          runningCoupons = List<Map<String, dynamic>>.from(responseData["running_coupons"] ?? []);
-          pendingCoupons = List<Map<String, dynamic>>.from(responseData["pending_admin_approval"] ?? []);
-          requestsReceived = List<Map<String, dynamic>>.from(responseData["requests_received"] ?? []);
-          runningOtherVendors = List<Map<String, dynamic>>.from(responseData["running_other_vendors"] ?? []);
-          isLoading = false; // ✅ Stop loading when data is fetched
+          if (currentOffset == 0) {
+            myRequests = List<Map<String, dynamic>>.from(requestsMadeData);
+            requestsReceived = List<Map<String, dynamic>>.from(requestsReceivedData);
+            runningOtherVendors = List<Map<String, dynamic>>.from(runningOtherVendorsData);
+            runningCoupons = List<Map<String, dynamic>>.from(runningCouponsData);
+            pendingCoupons = List<Map<String, dynamic>>.from(pendingCouponsData);
+            print('requestsReceived Data: $runningCoupons');
+            print('runningOtherVendors Data: $pendingCoupons');
+
+          } else {
+            myRequests.addAll(List<Map<String, dynamic>>.from(requestsMadeData));
+            runningCoupons.addAll(List<Map<String, dynamic>>.from(runningCouponsData));
+            pendingCoupons.addAll(List<Map<String, dynamic>>.from(pendingCouponsData));
+            requestsReceived.addAll(List<Map<String, dynamic>>.from(requestsReceivedData));
+            runningOtherVendors.addAll(List<Map<String, dynamic>>.from(runningOtherVendorsData));
+          }
+
+          offset = currentOffset + limit;
+          hasMoreData = (requestsMadeData.length + runningCouponsData.length + pendingCouponsData.length +
+              requestsReceivedData.length + runningOtherVendorsData.length) >= limit;
+
+          isLoading = false;
+          isLoadingMore = false;
         });
-
-        // ✅ Log the data received for debugging
-        print("✅ Coupons Data Loaded:");
-        print("My Requests: $myRequests");
-        print("Running Coupons: $runningCoupons");
-        print("Pending Coupons: $pendingCoupons");
-        print("Requests Received: $requestsReceived");
-        print("Running Other Vendors Coupons: $runningOtherVendors");
-
       } else {
-        print("❌ Failed to load coupons. Status Code: ${response.statusCode}");
         setState(() {
-          isLoading = false; // ✅ Stop loading on failure
+          isLoading = false;
+          isLoadingMore = false;
         });
       }
     } catch (error) {
-      print("⚠️ Error fetching coupons: $error");
       setState(() {
-        isLoading = false; // ✅ Stop loading on exception
+        isLoading = false;
+        isLoadingMore = false;
       });
     }
   }
@@ -167,37 +254,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
     }
   }
 
-  Future<void> acceptInvite(int approvalId) async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? vendorId = prefs.getString('vendor_id');
-
-    if (vendorId == null || vendorId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
-      );
-      return;
-    }
-
-    final String url = 'https://www.savieshclub.com/restapi/vendor/accept_invite.php';
-    final Map<String, String> requestBody = {
-      'approval_id': approvalId.toString(),
-      'approved_by_vendor_id': vendorId,
-    };
-
-    try {
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: requestBody,
-      );
-
-      print("✅ Accept Response for ID $approvalId: ${response.statusCode} - ${response.body}");
-    } catch (error) {
-      print("❌ Error Accepting Invite: $error");
-    }
-  }
-
-  Future<void> rejectInvite(int approvalId) async {
+  Future<void> rejectInvite(int approvalId, String rejectionReason) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -212,7 +269,13 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
     final Map<String, String> requestBody = {
       'approval_id': approvalId.toString(),
       'approved_by_vendor_id': vendorId,
+      'rejection_reason': rejectionReason,
     };
+
+    // 🟡 Log the request body for debugging
+    print("📤 Sending Reject Invite Request:");
+    print("➡️ URL: $url");
+    print("➡️ Body: $requestBody");
 
     try {
       final response = await http.post(
@@ -227,11 +290,44 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
     }
   }
 
-
   @override
   void initState() {
     super.initState();
-    fetchVendorCoupons();
+    _tabController = TabController(length: 5, vsync: this);
+    offset = 0;
+    fetchVendorCoupons(newOffset: 0);
+
+    _requestsReceivedController =ScrollController();
+    _myRequestsController = ScrollController();
+    _runningCouponsController =ScrollController();
+    _pendingApprovalController =ScrollController();
+    _myActiveCouponsController= ScrollController();
+    // Attach scroll listeners to controllers
+    _requestsReceivedController.addListener(() => _scrollListener(_requestsReceivedController));
+    _myRequestsController.addListener(() => _scrollListener(_myRequestsController));
+    _runningCouponsController.addListener(() => _scrollListener(_runningCouponsController));
+    _myActiveCouponsController.addListener(() => _scrollListener(_myActiveCouponsController));
+    _pendingApprovalController.addListener(() => _scrollListener(_pendingApprovalController));
+  }
+
+  void _scrollListener(ScrollController controller) {
+    if (!hasMoreData || isLoadingMore) return;
+
+    if (controller.position.pixels >= controller.position.maxScrollExtent - 200) {
+      // When scrolled near bottom, load more data
+      fetchVendorCoupons(newOffset: offset);
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _requestsReceivedController.dispose();
+    _myRequestsController.dispose();
+    _runningCouponsController.dispose();
+    _myActiveCouponsController.dispose();
+    _pendingApprovalController.dispose();
+    super.dispose();
   }
 
 
@@ -248,182 +344,515 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 5,
+       return WillPopScope(
+      onWillPop: () async {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => DashBoardScreen()),
+        );
+        return false;
+      },
       child: Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            icon: Icon(Icons.arrow_back, size: 22, color: Colors.white),
-            onPressed: () {
-              Navigator.of(context).pop(); // This will navigate back to the previous screen
-            },
+        backgroundColor: const Color(0xFF101010),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.only(left: 16.0,right: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: 60,),
+                Center(
+                  child: const Text(
+                    'Cross Branding',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFEEB89),
+                      fontSize: 20,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 35,),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        onChanged: (value) {
+                          setState(() {
+                            _searchQuery = value.toLowerCase();
+                          });
+                        },
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          hintText: 'Search by shop name',
+                          hintStyle: const TextStyle(color: Colors.white54),
+                          filled: true,
+                          fillColor: const Color(0xFF303030),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(30),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                          prefixIcon: const Icon(Icons.search, color: Color(0xFFB27B2B)),
+                        ),
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      color: const Color(0xFF101010),
+                      onSelected: (value) {
+                        setState(() {
+                          _selectedStatusFilter = value;
+                        });
+                      },
+                      itemBuilder: (BuildContext context) => [
+                        PopupMenuItem(
+                          value: 'all',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: const [
+                              Text('All', style: TextStyle(color: Color(0xFFB27B2B))),
+                              Divider(color: Color(0xFFB27B2B)),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'pending',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: const [
+                              Text('Pending', style: TextStyle(color: Color(0xFFB27B2B))),
+                              Divider(color: Color(0xFFB27B2B)),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'approved',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: const [
+                              Text('Approved', style: TextStyle(color: Color(0xFFB27B2B))),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'rejected',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: const [
+                              Text('Rejected', style: TextStyle(color: Color(0xFFB27B2B))),
+                            ],
+                          ),
+                        ),
+                      ],
+                      child: Container(
+                        width: 47,
+                        height: 47,
+                        margin: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: const ShapeDecoration(
+                          color: Color(0xFF303030),
+                          shape: OvalBorder(),
+                        ),
+                        child: const Icon(Icons.filter_list, color: Color(0xFFB27B2B)),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height:10),
+
+                TabBar(
+                  controller: _tabController,
+                  isScrollable: true,
+                  indicatorColor: Color(0xFFB27B2B),
+                  labelColor: Color(0xFFB27B2B),
+                  unselectedLabelColor: Colors.white,
+                  dividerColor: Colors.transparent,
+                  tabs: const [
+                    Tab(text: "Requests Received"),
+                    Tab(text: "Requests Sent"),
+                    Tab(text: "Accepted By Others"),
+                    Tab(text: "Admin Approved"),
+                    Tab(text: "Pending Admin Approval"),
+                  ],
+                ),
+
+                const SizedBox(height:20),
+                Expanded(
+                  child: isLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildRequestsTab(),
+                      _buildMyRequestsTab(),
+                      _buildCouponsTab(),
+                      _buildCouponList(),
+                      _buildPendingApprovalTab(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          title:  Text("Cross Branding",
-            style: TextStyle(fontSize: 19,fontWeight:
-            FontWeight.w800,color: Colors.white),),
-            backgroundColor: Colors.black,
-            bottom: const TabBar(
-            isScrollable: true, // Allows tabs to take full space they need
-            indicatorColor: Colors.white, // Active tab indicator color
-            labelColor: Colors.white, // Active tab text color
-            unselectedLabelColor: Colors.grey, // Inactive tab text color
-            tabs: [
-              Tab(text: "Requests Received"),
-              Tab(text: "Requests Sent"),
-              Tab(text: "Accepted Coupons"),
-              Tab(text: "My Active Coupons"),
-              Tab(text: "Pending Approval"),
-
-            ],
-          ),
-
-
-        ),
-        body:  isLoading
-            ? Center(child: CircularProgressIndicator()) // ✅ Show loader while loading
-            :
-        TabBarView(
-          children: [
-            _buildRequestsTab(),
-            _buildMyRequestsTab(),
-            _buildCouponsTab(),
-            _buildCouponList(runningCoupons, "No Running Coupons"),
-            _buildPendingApprovalTab(),
-
-          ],
         ),
 
-        bottomNavigationBar: Padding(
-          padding: const EdgeInsets.all(10.0),
-          child: ElevatedButton(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => CreateRequestScreen()), // Change NextScreen to your actual screen
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.black,
-              padding: EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+        bottomNavigationBar: Container(
+          height: 112,
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 18),
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(
+              begin: const Alignment(0.50, -1.64),
+              end: const Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                AppColors.charcoalDark,
+              ],
+            ),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(12),
+                topRight: Radius.circular(12),
               ),
             ),
-            child: const Text(
-              "Create Request",
-              style: TextStyle(fontSize: 18, color: Colors.white),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x3F000000),
+                blurRadius: 4,
+                offset: Offset(0, -2),
+                spreadRadius: 0,
+              )
+            ],
+          ),
+          child: Center(
+            child: InkWell(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => CreateRequestScreen()),
+                );
+              },
+              child: Container(
+                width: 344,
+                height: 49,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0xFFB27B2B),
+                      Color(0xFFFFEC8A),
+                      Color(0xFFB37C2C),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(80),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  "Create Request",
+                  style: TextStyle(
+                    color: Color(0xFF545454),
+                    fontSize: 16,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
-
-
       ),
     );
   }
 
   Widget _buildRequestsTab() {
-    return requestsReceived.isEmpty
-        ? const Center(child: Text("No requests made yet"))
-        : ListView.builder(
+    List<Map<String, dynamic>> filteredRequests = requestsReceived.where((request) {
+      final shopName = (request["requested_by_vendor"] ?? "").toString().toLowerCase();
+      final status = (request["status"] ?? "").toString().toLowerCase();
+
+      final matchesSearch = shopName.contains(_searchQuery.toLowerCase());
+      final matchesFilter = _selectedStatusFilter == 'all' || status == _selectedStatusFilter.toLowerCase();
+
+      return matchesSearch && matchesFilter;
+    }).toList();
+
+    // Show "No requests made yet" if original list is empty and not loading more
+    if (requestsReceived.isEmpty && !isLoadingMore) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            "No requests made yet",
+            style: TextStyle(color: AppColors.yellowHead, fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+        ],
+      );
+    }
+
+    // Show "No data found" if filtered list is empty and not loading more
+    if (filteredRequests.isEmpty && !isLoadingMore) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            "No data found",
+            style: TextStyle(color: AppColors.yellowHead.withOpacity(0.7), fontSize: 16, fontStyle: FontStyle.italic),
+          ),
+        ],
+      );
+    }
+
+    // Show list of filtered requests (with loading indicator if loading more)
+    return ListView.builder(
+      controller: _requestsReceivedController,
       padding: const EdgeInsets.all(10),
-      itemCount: requestsReceived.length,
+      itemCount: filteredRequests.length + (isLoadingMore ? 1 : 0),
       itemBuilder: (context, index) {
-        Map<String, dynamic> request = requestsReceived[index];
-
-        String status = request["status"] ?? "Pending";
-        Color statusColor;
-
-        // Set color based on status
-        if (status == "approved") {
-          statusColor = Colors.green;
-        } else if (status == "rejected") {
-          statusColor = Colors.red;
-        } else {
-          statusColor = Colors.orange; // Pending status
+        if (index == filteredRequests.length) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Center(
+              child: CircularProgressIndicator(color: Color(0xFFB27B2B)),
+            ),
+          );
         }
 
-        bool isAccepted = status == "accepted";
-        bool isRegretted = status == "rejected";
+        Map<String, dynamic> request = filteredRequests[index];
+        String status = request["status"]?.toLowerCase() ?? "pending";
 
-        return Card(
-          elevation: 4,
+        bool isApproved = status == "approved";
+        bool isRejected = status == "rejected";
+
+        return Container(
           margin: const EdgeInsets.symmetric(vertical: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
+          width: double.infinity,
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(0.50, -1.64),
+              end: Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                AppColors.charcoalDark,
+              ],
+            ),
+            shape: RoundedRectangleBorder(
+              side: const BorderSide(
+                width: 0.5,
+                color: Color(0x5BD4AD55),
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x5BA57100),
+                blurRadius: 0,
+                offset: Offset(0, 1),
+                spreadRadius: 0,
+              ),
+            ],
           ),
           child: Padding(
             padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 Text(
                   "Shop Name: ${request["requested_by_vendor"] ?? "Unknown Shop"}",
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 Text(
                   "Coupon Code: ${request["code"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 16, color: Colors.deepPurple),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-                Text(
-                  "Status: ${request["status"] ?? "N/A"}",
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: statusColor),
+                RichText(
+                  text: TextSpan(
+                    children: [
+                      const TextSpan(
+                        text: 'Status: ',
+                        style: TextStyle(
+                          color: Color(0xFFE6E6E6),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      TextSpan(
+                        text: request["status"] ?? "N/A",
+                        style: const TextStyle(
+                          color: Color(0xFFFEEB89),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 Text(
                   "Requested At: ${request["requested_at"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 16),
+                  style: TextStyle(
+                    color: const Color(0xFF999999),
+                    fontSize: 12,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-                if (status == "rejected") // Show rejection reason if rejected
+                if (isRejected)
                   Text(
-                    "Rejection Reason: ${requestsReceived[index]["rejection_reason"] ?? "N/A"}",
+                    "Rejection Reason: ${request["rejection_reason"] ?? "N/A"}",
                     style: const TextStyle(fontSize: 16, color: Colors.red),
                   ),
                 const SizedBox(height: 13),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    ElevatedButton(
-                      onPressed: isAccepted
-                          ? null
-                          : () async {
-                        int approvalId = requestsReceived[index]["id"];
+                    if (isApproved)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.green.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: Colors.green, width: 2),
+                        ),
+                        child: const Text(
+                          "Approved",
+                          style: TextStyle(
+                            color: Colors.green,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      )
+                    else if (!isRejected)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          OutlinedButton(
+                            onPressed: () async {
+                              String vendorId = "";
+                              SharedPreferences prefs = await SharedPreferences.getInstance();
+                              vendorId = prefs.getString('vendor_id') ?? "";
 
-                        await acceptInvite(approvalId); // Call API with ID
+                              if (vendorId.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+                                );
+                                return;
+                              }
 
-                        setState(() {
-                          requestsReceived[index]["status"] = "accepted";
-                          isAccepted = true;
-                          isRegretted = true; // Disable Reject button
-                        });
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isAccepted ? Colors.grey : Colors.green,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
+                              int approvalId = request["id"];
+
+                              showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                                ),
+                                builder: (context) {
+                                  return BottomPopContent(approvalId: approvalId);
+                                },
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(
+                                color: Color(0xFFB27B2B),
+                                width: 2,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(26),
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                            ),
+                            child: const Text(
+                              "Accept",
+                              style: TextStyle(color: Colors.green),
+                            ),
+                          ),
+
+                          SizedBox(width: 70,),
+                          OutlinedButton(
+                            onPressed: () {
+                              int approvalId = request["id"];
+
+                              showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                                ),
+                                builder: (context) {
+                                  return RejectReasonBottomSheet(
+                                    approvalId: approvalId,
+                                    onReject: (reason) {
+                                      setState(() {
+                                        requestsReceived[index]["status"] = "rejected";
+                                        requestsReceived[index]["rejection_reason"] = reason;
+                                      });
+                                    },
+                                  );
+                                },
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(
+                                color: Color(0xFFB27B2B),
+                                width: 2,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(26),
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                            ),
+                            child: const Text(
+                              "Reject",
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ),
+                        ],
+                      ),
+                    if (isRejected)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: Colors.red, width: 2),
+                        ),
+                        child: const Text(
+                          "Rejected",
+                          style: TextStyle(
+                            color: Colors.red,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                      child: const Text("Accept", style: TextStyle(color: Colors.white)),
-                    ),
-                    ElevatedButton(
-                      onPressed: isRegretted
-                          ? null
-                          : () async {
-                        int approvalId = requestsReceived[index]["id"]; // Get the approval ID
-                        String rejectionReason = "Not interested"; // You can change this dynamically
-
-                        await rejectInvite(approvalId,);
-
-                        setState(() {
-                          requestsReceived[index]["status"] = "rejected";
-                        });
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isRegretted ? Colors.grey : Colors.red,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                      child: const Text("Reject", style: TextStyle(color: Colors.white)),
-                    ),
                   ],
                 ),
               ],
@@ -435,71 +864,223 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
   }
 
   Widget _buildMyRequestsTab() {
-    return myRequests.isEmpty
-        ? const Center(child: Text("No requests made yet"))
-        : ListView.builder(
+    // Filtered list based on search and status filter (case insensitive)
+    List<Map<String, dynamic>> filteredRequests = myRequests.where((request) {
+      final shopName = (request["approved_by_vendor"] ?? "").toString().toLowerCase();
+      final status = (request["status"] ?? "").toString().toLowerCase();
+
+      final matchesSearch = shopName.contains(_searchQuery.toLowerCase());
+      final matchesFilter = _selectedStatusFilter == 'all' || status == _selectedStatusFilter.toLowerCase();
+
+      return matchesSearch && matchesFilter;
+    }).toList();
+
+    // Show "No requests sent yet" if original list is empty
+    if (myRequests.isEmpty) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            "No requests sent yet",
+            style: TextStyle(color: AppColors.yellowHead, fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+        ],
+      );
+    }
+
+    // Show "No data found" if search/filter returns no results
+    if (filteredRequests.isEmpty) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "No data found",
+            style: TextStyle(color: AppColors.yellowHead, fontSize: 16, fontStyle: FontStyle.italic),
+          ),
+        ],
+      );
+    }
+
+    // Show filtered requests list
+    return ListView.builder(
+      controller: _myRequestsController,
       padding: const EdgeInsets.all(10),
-      itemCount: myRequests.length,
+      itemCount: filteredRequests.length,
       itemBuilder: (context, index) {
-        String status = myRequests[index]["status"] ?? "Pending";
+        final request = filteredRequests[index];
+        String status = (request["status"] ?? "Pending").toString().toLowerCase();
         Color statusColor;
 
-        // Set color based on status
         if (status == "approved") {
           statusColor = Colors.green;
         } else if (status == "rejected") {
           statusColor = Colors.red;
         } else {
-          statusColor = Colors.orange; // Pending status
+          statusColor = Colors.orange; // Pending or other statuses
         }
 
-        return Card(
-          elevation: 4,
-          margin: EdgeInsets.symmetric(vertical: 10),
+        return Container(
+          margin: const EdgeInsets.symmetric(vertical: 10),
+          width: double.infinity,
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(0.50, -1.64),
+              end: Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                AppColors.charcoalDark,
+              ],
+            ),
+            shape: RoundedRectangleBorder(
+              side: const BorderSide(
+                width: 0.5,
+                color: Color(0x5BD4AD55),
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x5BA57100),
+                blurRadius: 0,
+                offset: Offset(0, 1),
+                spreadRadius: 0,
+              ),
+            ],
+          ),
           child: Padding(
             padding: EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  "Shop Name: ${myRequests[index]["approved_by_vendor"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      "Status: $status",
-                      style: TextStyle(fontSize: 16, color: statusColor),
-                    ),
-
-                    ElevatedButton(
-                      onPressed: () => cancelInviteForRequest(index), // ✅ Send extracted ID
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
+                    Expanded(
+                      child: Text(
+                        "Shop Name: ${request["approved_by_vendor"] ?? "N/A"}",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w700,
                         ),
+                        softWrap: true,
+                        overflow: TextOverflow.visible,
                       ),
-                      child: const Text("Cancel", style: TextStyle(color: Colors.white)),
+                    ),
+                    Text(
+                      "Requested At",
+                      style: TextStyle(
+                        color: const Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
-                Text(
-                  "Coupon Code: ${myRequests[index]["code"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 16, color: Colors.deepPurple),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    RichText(
+                      text: TextSpan(
+                        children: [
+                          const TextSpan(
+                            text: 'Coupon Code: ',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          TextSpan(
+                            text: request["code"] ?? "N/A",
+                            style: TextStyle(
+                              color: const Color(0xFFFEEB89),
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      "${request["requested_at"] ?? "N/A"}",
+                      style: TextStyle(
+                        color: const Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  "Requested At: ${myRequests[index]["requested_at"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    RichText(
+                      text: TextSpan(
+                        children: [
+                          const TextSpan(
+                            text: 'Status: ',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.white,
+                              fontWeight: FontWeight.normal,
+                            ),
+                          ),
+                          TextSpan(
+                            text: status,
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: statusColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-
-                if (status == "rejected") // Show rejection reason if rejected
+                if (status == "rejected")
                   Text(
-                    "Rejection Reason: ${myRequests[index]["rejection_reason"] ?? "N/A"}",
+                    "Rejection Reason: ${request["rejection_reason"] ?? "N/A"}",
                     style: const TextStyle(fontSize: 16, color: Colors.red),
                   ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: () => cancelInviteForRequest(myRequests.indexOf(request)),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(
+                        width: 2,
+                        color: Color(0xFFB27B2B),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                      foregroundColor: Colors.red,
+                    ),
+                    child: const Text("Cancel", textAlign: TextAlign.center),
+                  ),
+                ),
               ],
             ),
           ),
@@ -508,58 +1089,224 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
     );
   }
 
-
   Widget _buildCouponsTab() {
+    // Filter runningOtherVendors locally by shop name (case insensitive)
+    final filteredVendors = runningOtherVendors.where((vendor) {
+      final shopName = (vendor["original_vendor_name"] ?? "").toString().toLowerCase();
+      return shopName.contains(_searchQuery.toLowerCase());
+    }).toList();
+
+    if (runningOtherVendors.isEmpty) {
+      // No coupons at all
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "No Accepted Requests Yet",
+            style: TextStyle(color: Colors.white),
+          ),
+        ],
+      );
+    } else if (filteredVendors.isEmpty) {
+      // Coupons exist but none matched the search query
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "No data found",
+            style: TextStyle(
+              color: AppColors.yellowHead,
+              fontSize: 14,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Show filtered list
     return ListView.builder(
+      controller:_runningCouponsController,
       padding: const EdgeInsets.all(10),
-      itemCount: runningOtherVendors.length,
+      itemCount: filteredVendors.length,
       itemBuilder: (context, index) {
-        return Card(
-          elevation: 4,
+        final vendor = filteredVendors[index];
+        return Container(
           margin: const EdgeInsets.symmetric(vertical: 10),
+          width: double.infinity,
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(0.50, -1.64),
+              end: Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                AppColors.charcoalDark,
+              ],
+            ),
+            shape: RoundedRectangleBorder(
+              side: const BorderSide(
+                width: 0.5,
+                color: Color(0x5BD4AD55),
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x5BA57100),
+                blurRadius: 0,
+                offset: Offset(0, 1),
+                spreadRadius: 0,
+              ),
+            ],
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-
-                Text(
-                  "Shop Name: ${runningOtherVendors[index]["original_vendor_name"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        "Shop Name: ${vendor["original_vendor_name"] ?? "N/A"}",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w700,
+                        ),
+                        softWrap: true,
+                        overflow: TextOverflow.visible,
+                      ),
+                    ),
+                    Text(
+                      "Expiry Date",
+                      style: TextStyle(
+                        color: const Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-
-                Text(
-                  "Coupon Code: ${runningOtherVendors[index]["code"]}",
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.deepPurple),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    RichText(
+                      text: TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Coupon Code: ',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          TextSpan(
+                            text: " ${vendor["code"]}",
+                            style: TextStyle(
+                              color: const Color(0xFFFEEB89),
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      "${vendor["expiry_date"] ?? "N/A"}",
+                      style: TextStyle(
+                        color: const Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  "Available Coupons: ${runningOtherVendors[index]["available_coupons"]}",
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black),
-                ),
-
-                Text(
-                  "Expiry Date : ${runningOtherVendors[index]["expiry_date"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 16),
-                ),
-
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      "Discount: ${runningOtherVendors[index]["discount_value"]}",
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                    ElevatedButton(
-                      onPressed: () => _removeCoupon(index),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
+                      "Available Coupons : ${vendor["available_coupons"]}",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w700,
                       ),
-                      child: const Text("Cancel", style: TextStyle(color: Colors.white)),
+                    ),
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      children: [
+                        Text(
+                          "${vendor["discount_value"]} Rs",
+                          style: TextStyle(
+                            color: const Color(0xFF03B60C),
+                            fontSize: 20,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          "Discount",
+                          style: TextStyle(
+                            color: const Color(0xFFE6E6E6),
+                            fontSize: 12,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed:(){
+                      cancelInviteForRequest(runningOtherVendors.indexOf(vendor));
+                      setState(() {
+                        // Remove from both lists
+                        runningOtherVendors.removeAt(index);
+                        if (index < runningOtherVendors.length) {
+                          runningOtherVendors.removeAt(index);
+                        }
+                      });
+                      },
+                    // onPressed: () => ,
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(
+                        width: 2,
+                        color: Color(0xFFB27B2B),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                      foregroundColor: Colors.red,
+                    ),
+                    child: const Text("Cancel", textAlign: TextAlign.center),
+                  ),
                 ),
               ],
             ),
@@ -569,94 +1316,311 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
     );
   }
 
-// Function to remove coupon from the list
-  void _removeCoupon(int index) {
-    setState(() {
-      coupons.removeAt(index);
-    });
-  }
+  Widget _buildCouponList() {
+    final filteredCoupons = runningCoupons.where((coupon) {
+      final int index = runningCoupons.indexOf(coupon);
+      final vendorName = (index < runningCoupons.length
+          ? runningCoupons[index]["original_vendor_name"] ?? ""
+          : "")
+          .toString()
+          .toLowerCase();
+      return vendorName.contains(_searchQuery.toLowerCase());
+    }).toList();
 
-
-
-  Widget _buildCouponList(List<Map<String, dynamic>> coupons, String emptyMessage) {
-    if (coupons.isEmpty) {
-      return Center(child: Text(emptyMessage));
+    if (runningCoupons.isEmpty) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "No Coupons Active yet",
+            style: TextStyle(color: Colors.white),
+          ),
+        ],
+      );
+    } else if (filteredCoupons.isEmpty) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "No data found",
+            style: TextStyle(
+              color: AppColors.yellowHead,
+              fontSize: 14,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+      );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.all(10),
-      itemCount: coupons.length,
-      itemBuilder: (context, index) {
-        final coupon = coupons[index];
-        String couponCode = coupon["id"].toString() ?? "N/A"; // Extract coupon code
 
-        return Card(
-          elevation: 4,
+    return ListView.builder(
+      controller:_myActiveCouponsController,
+      padding: const EdgeInsets.all(10),
+      itemCount: filteredCoupons.length,
+      itemBuilder: (context, index) {
+        final coupon = filteredCoupons[index];
+        String id = coupon["id"].toString();
+
+        final vendorIndex = runningCoupons.indexOf(coupon);
+        final vendorName = vendorIndex < runningCoupons.length
+            ? runningCoupons[vendorIndex]["original_vendor_name"] ?? "N/A"
+            : "N/A";
+
+        return Container(
           margin: const EdgeInsets.symmetric(vertical: 10),
+          width: double.infinity,
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(0.50, -1.64),
+              end: Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                AppColors.charcoalDark,
+              ],
+            ),
+            shape: RoundedRectangleBorder(
+              side: const BorderSide(
+                width: 0.5,
+                color: Color(0x5BD4AD55),
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x5BA57100),
+                blurRadius: 0,
+                offset: Offset(0, 1),
+                spreadRadius: 0,
+              ),
+            ],
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(18),
+            padding: EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  "Coupon Code: $couponCode",
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.deepPurple),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        "Shop Name: ${index < runningCoupons.length ? runningCoupons[index]["original_vendor_name"] ?? "N/A" : "N/A"}",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w700,
+                        ),
+                        softWrap: true,
+                        overflow: TextOverflow.visible,
+                      ),
+                    ),
+                    Text(
+                      "Expiry Date",
+                      style: TextStyle(
+                        color: const Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  "Discount: ${coupon["discount_percentage"] ?? "N/A"}%",
-                  style: const TextStyle(fontSize: 16),
-                ),
-                Text(
-                  "Discount Value: ${coupon["discount_value"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 16),
-                ),
-                Text(
-                  "Expiry Date: ${coupon["expiry_date"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 16),
-                ),
-                Text(
-                  "Available Coupons: ${coupon["available_coupons"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 16),
-                ),
-                SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    ElevatedButton(
-                      onPressed: () async {
-                        List<dynamic>? vendors = await fetchNearbyVendors(context);
-                        if (vendors != null && vendors.isNotEmpty) {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => VendorListScreen(
-                                vendors: vendors,
-                                couponCode: couponCode, // ✅ Pass Coupon Code
-                              ),
+                    RichText(
+                      text: TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Coupon Code: ',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
                             ),
-                          );
-                        } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text("No vendors found.")),
-                          );
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
+                          ),
+                          TextSpan(
+                            text: " ${runningCoupons[index]["code"]}",
+                            style: TextStyle(
+                              color: const Color(0xFFFEEB89),
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
-                      child: const Text("Invite Merchants", style: TextStyle(color: Colors.white)),
                     ),
-                    ElevatedButton(
-                      onPressed: () => _removeMyCoupon(index),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red,
+                    Text(
+                      "${runningCoupons[index]["expiry_date"] ?? "N/A"}",
+                      style: TextStyle(
+                        color: const Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      "Available Coupons : ${runningCoupons[index]["available_coupons"]}",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      children: [
+                        Text(
+                          "${runningCoupons[index]["discount_value"]}%",
+                          style: TextStyle(
+                            color: const Color(0xFF03B60C),
+                            fontSize: 20,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          "Discount",
+                          style: TextStyle(
+                            color: const Color(0xFFE6E6E6),
+                            fontSize: 12,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                Text(
+                  "Discount value  : ${runningCoupons[index]["discount_value"]}",
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      width: 154,
+                      height: 38,
+                      decoration: ShapeDecoration(
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
+                          side: BorderSide(width: 2, color: Color(0xFFB27B2B)),
+                          borderRadius: BorderRadius.circular(26),
                         ),
                       ),
-                      child: const Text("Cancel", style: TextStyle(color: Colors.white)),
+                      child: TextButton(
+                        onPressed: _isInviteProcessing
+                            ? null
+                            : () async {
+                          setState(() => _isInviteProcessing = true);
+                          try {
+                            List<dynamic>? vendors = await fetchNearbyVendors(context);
+                            if (vendors != null && vendors.isNotEmpty) {
+                              if (mounted) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => VendorListScreen(
+                                      vendors: vendors,
+                                      couponCode: id,
+                                    ),
+                                  ),
+                                );
+                              }
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text("No vendors found.")),
+                              );
+                            }
+                          } catch (e) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text("Something went wrong.")),
+                            );
+                          } finally {
+                            if (mounted) {
+                              setState(() => _isInviteProcessing = false);
+                            }
+                          }
+                        },
+                        child: Text(
+                          "Invite Merchants",
+                          style: TextStyle(
+                            color: _isInviteProcessing ? Colors.grey : Colors.green,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 154,
+                      height: 38,
+                      decoration: ShapeDecoration(
+                        shape: RoundedRectangleBorder(
+                          side: BorderSide(width: 2, color: Color(0xFFB27B2B)),
+                          borderRadius: BorderRadius.circular(26),
+                        ),
+                      ),
+                      child: TextButton(
+                        onPressed: () async {
+                          final couponId = coupon['id'].toString();
+                          final success = await deleteCoupon(couponId);
+
+                          if (success) {
+                            setState(() {
+                              // Remove from both lists
+                              runningCoupons.removeAt(index);
+                              if (index < runningCoupons.length) {
+                                runningCoupons.removeAt(index);
+                              }
+                            });
+
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Coupon deleted successfully')),
+                            );
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Failed to delete coupon')),
+                            );
+                          }
+                        },
+                        child: const Text(
+                          "Cancel",
+                          style: TextStyle(
+                            color: Colors.red,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -666,65 +1630,245 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
         );
       },
     );
-  }
-
-
-  void _removeMyCoupon(int index) {
-    setState(() {
-      coupons.removeAt(index);
-    });
   }
 
   Widget _buildPendingApprovalTab() {
-    return ListView.builder(
-      padding: const EdgeInsets.all(10),
-      itemCount: pendingCoupons.length, // Use pendingCoupons from fetchVendorCoupons
-      itemBuilder: (context, index) {
-        final coupon = pendingCoupons[index];
 
-        return Card(
-          elevation: 4,
+    final filteredPendingCoupons = pendingCoupons.where((coupon) {
+      final int index = pendingCoupons.indexOf(coupon);
+      final vendorName = (index < pendingCoupons.length
+          ? pendingCoupons[index]["original_vendor_name"] ?? ""
+          : "")
+          .toString()
+          .toLowerCase();
+      return vendorName.contains(_searchQuery.toLowerCase());
+    }).toList();
+
+    if (pendingCoupons.isEmpty) {
+      // No pending coupons at all
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "No Pending Coupons yet",
+            style: TextStyle(color: Colors.white),
+          ),
+        ],
+      );
+    } else if (filteredPendingCoupons.isEmpty) {
+      // Pending coupons exist but none matched the filter
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            height: 172,
+            width: 172,
+            child: Image.asset("assets/images/cross.png", fit: BoxFit.fill),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "No data found",
+            style: TextStyle(
+              color: AppColors.yellowHead,
+              fontSize: 14,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Show filtered list
+    return ListView.builder(
+      controller:_pendingApprovalController,
+      padding: const EdgeInsets.all(10),
+      itemCount: filteredPendingCoupons.length,
+      itemBuilder: (context, index) {
+        final coupon = filteredPendingCoupons[index];
+
+        return Container(
           margin: const EdgeInsets.symmetric(vertical: 10),
+          width: double.infinity,
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(0.50, -1.64),
+              end: Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                AppColors.charcoalDark,
+              ],
+            ),
+            shape: RoundedRectangleBorder(
+              side: const BorderSide(
+                width: 0.5,
+                color: Color(0x5BD4AD55),
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x5BA57100),
+                blurRadius: 0,
+                offset: Offset(0, 1),
+                spreadRadius: 0,
+              ),
+            ],
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  "Coupon Code: ${coupon["code"]}",
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.deepPurple),
+                Row(
+                  children: [
+                    Text(
+                      "Expiry Date",
+                      style: TextStyle(
+                        color: const Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  "Expiry Date: ${coupon["expiry_date"] ?? "N/A"}",
-                  style: const TextStyle(fontSize: 16),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    RichText(
+                      text: TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Coupon Code: ',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          TextSpan(
+                            text: " ${coupon["code"]}",
+                            style: TextStyle(
+                              color: const Color(0xFFFEEB89),
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    Text(
+                      "${coupon["expiry_date"] ?? "N/A"}",
+                      style: TextStyle(
+                        color: const Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  "Available Coupons: ${coupon["available_coupons"]}",
-                  style: const TextStyle(fontSize: 16),
-                ),
-                Text(
-                  "Discount value: ${_formatDiscount(coupon)}",
-                  style: const TextStyle(fontSize: 16),
-                ),
-                const SizedBox(height: 10),
+
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      "Discount %: ${_formatDiscount(coupon)}",
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                    ElevatedButton(
-                      onPressed: () => _removePendingApproval(index),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
+                      "Available Coupons : ${coupon["available_coupons"]}",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w700,
                       ),
-                      child: const Text("Cancel", style: TextStyle(color: Colors.white)),
+                    ),
+
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      children: [
+                        Text(
+                          "${coupon["discount_percentage"]} %",
+                          style: TextStyle(
+                            color: const Color(0xFF03B60C),
+                            fontSize: 20,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          "Discount",
+                          style: TextStyle(
+                            color: const Color(0xFFE6E6E6),
+                            fontSize: 12,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
+                ),
+
+                Text(
+                  "Discount value  : ${coupon["discount_value"]}",
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      final couponId = coupon['id'].toString();
+                      final success = await deleteCoupon(couponId);
+
+                      if (success) {
+                        setState(() {
+                          // Remove the coupon from both lists
+                          int originalIndex = pendingCoupons.indexOf(coupon);
+                          pendingCoupons.removeAt(originalIndex);
+                          if (originalIndex < pendingCoupons.length) {
+                            pendingCoupons.removeAt(originalIndex);
+                          }
+                        });
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Coupon deleted successfully')),
+                        );
+                      } else {
+
+                      }
+                    },
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(
+                        width: 2,
+                        color: Color(0xFFB27B2B),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                      foregroundColor: Colors.red,
+                    ),
+                    child: const Text("Cancel", textAlign: TextAlign.center),
+                  ),
                 ),
               ],
             ),
@@ -734,22 +1878,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> {
     );
   }
 
-// Helper function to format the discount value
-  String _formatDiscount(Map<String, dynamic> coupon) {
-    if (coupon["discount_value"] != null) {
-      return "₹${coupon["discount_value"]}";
-    } else if (coupon["discount_percentage"] != "0.00") {
-      return "${coupon["discount_percentage"]}%";
-    } else {
-      return "No Discount";
-    }
-  }
 
-  void _removePendingApproval(int index) {
-    setState(() {
-      coupons.removeAt(index);
-    });
-  }
 
 
 }

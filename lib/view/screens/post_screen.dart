@@ -3,452 +3,506 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
-import 'package:savishclub_vendor/view/screens/Seo_screen.dart';
-import 'package:savishclub_vendor/view/screens/dashbord.dart';
-import 'package:savishclub_vendor/view/screens/upload_document.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/CustomImageWidget.dart';
+import '../../widgets/backbutton.dart';
+import '../../widgets/coloors.dart';
 
 class PostScreen extends StatefulWidget {
   final int? postId;
 
-  PostScreen({this.postId});
+  const PostScreen({super.key, this.postId});
 
   @override
-  _PostScreenState createState() => _PostScreenState();
+  State<PostScreen> createState() => _PostState();
 }
 
-class _PostScreenState extends State<PostScreen> {
-  final TextEditingController _commentController = TextEditingController();
+class _PostState extends State<PostScreen> {
+  final TextEditingController _captionController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
+  String _selectedCategory = 'News';
   XFile? _selectedMedia;
-  String selectedValue = 'News';
-  String mediaUrl = '';
+  String? mediaUrl;
   bool _isLoading = false;
-  bool _isEditingPost = false;
+
+  @override
+  void dispose() {
+    _captionController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
-    _fetchPostById();
+    if (widget.postId != null) {
+      _fetchPostById();
+    }
   }
 
   Future<void> _fetchPostById() async {
+    setState(() {
+      _isLoading = true;
+    });
+
     final String url = 'https://www.savieshclub.com/restapi/vendor/getPostById.php?post_id=${widget.postId}';
 
     try {
       final response = await http.get(Uri.parse(url), headers: {"Content-Type": "application/json"});
-
       if (response.statusCode == 200) {
-        var responseData = jsonDecode(response.body);
-        if (responseData['status'] == 'success') {
-          var postData = responseData['data'];
-          String postType = postData['post_type']?.toString().toLowerCase() ?? 'news';
-
+        final data = jsonDecode(response.body);
+        if (data['status'] == 'success') {
+          final postData = data['data'];
           setState(() {
-            _commentController.text = postData['content'] ?? '';
-            selectedValue = postType == 'news' ? 'News' : 'Event';
-            mediaUrl = postData['media_url'] ?? '';
+            _captionController.text = postData['content'] ?? '';
+            _selectedCategory = postData['post_type']?.toLowerCase() == 'event' ? 'Event' : 'News';
+            mediaUrl = postData['media_url']?.isNotEmpty == true ? postData['media_url'] : null;
           });
         }
       }
     } catch (e) {
-      print("Error: $e");
+      print("❌ Error: $e");
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> editPost() async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    final requestBody = {
+      "post_id": widget.postId,
+      "title": "Updated Post Title",
+      "content": _captionController.text,
+      "media_url": mediaUrl,
+      "post_type": _selectedCategory,
+    };
+
+    try {
+      final response = await http.post(
+        Uri.parse('https://www.savieshclub.com/restapi/vendor/editPost.php'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(requestBody),
+      );
+
+      final responseData = jsonDecode(response.body);
+      if (responseData['status'] == 'success') {
+        _showSuccessDialog("Post updated successfully.");
+      } else {
+        _showErrorSnackBar("Failed to update post: ${responseData['message']}");
+      }
+    } catch (e) {
+      print("❌ Exception occurred: $e");
+      _showErrorSnackBar("An error occurred while updating post");
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
     }
   }
 
   Future<void> _postContent() async {
-    String comment = _commentController.text;
-
-    if (comment.isEmpty && _selectedMedia == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please add a comment or select media to post.")),
-      );
+    if (_captionController.text.isEmpty && _selectedMedia == null) {
+      _showErrorSnackBar("Please add a description or select media.");
       return;
     }
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
-    print('Retrieved Vendor ID from SharedPreferences: $vendorId');
-
     if (vendorId == null || vendorId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
-      );
+      _showErrorSnackBar("Vendor ID not found. Please log in again.");
       return;
     }
 
-    // Show loader while uploading
     setState(() {
       _isLoading = true;
     });
 
-    String? imageUrl = '';
+    String? uploadedUrl = mediaUrl;
     if (_selectedMedia != null) {
-      File imageFile = File(_selectedMedia!.path);
-      imageUrl = await _uploadImage(imageFile);  // Pass File object to upload function
+      uploadedUrl = await _uploadImage(File(_selectedMedia!.path));
     }
 
-    imageUrl = imageUrl ?? '';
-
-    var requestBody = jsonEncode({
+    final requestBody = jsonEncode({
       "user_id": vendorId,
-      "title": "My First Post",
-      "content": comment.isEmpty ? "" : comment,
-      "media_url": imageUrl,  // Use the image URL if available
-      "post_type": selectedValue, // 'News' or 'Event'
+      "title": "My Post",
+      "content": _captionController.text,
+      "media_url": uploadedUrl ?? '',
+      "post_type": _selectedCategory,
     });
 
-    // Print the request body for debugging
-    print("Request Body: $requestBody");
-
-    // Make the API call to create a post with media URL and post type
-    var uri = Uri.parse('https://www.savieshclub.com/restapi/vendor/addPost.php');
     try {
-      var response = await http.post(
-        uri,
+      final response = await http.post(
+        Uri.parse('https://www.savieshclub.com/restapi/vendor/addPost.php'),
         headers: {"Content-Type": "application/json"},
         body: requestBody,
       );
 
-      // Print the response body for debugging
-      print("Response Body: ${response.body}");
-
-      if (response.statusCode == 200) {
-        var responseData = jsonDecode(response.body);
-        if (responseData['status'] == 'success') {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Post submitted successfully!")),
-          );
-
-          // Navigate to the next screen (e.g., HomeScreen or any other screen)
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => InstagramPage()), // Replace with the appropriate screen
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Failed to create post: ${responseData['message']}")),
-          );
-        }
-      } else {
-        print("Error: ${response.statusCode}");
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Failed to create post")),
-        );
-      }
-    } catch (e) {
-      print("Error: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("An error occurred while posting")),
-      );
-    }
-
-    // Hide loader after post submission
-    setState(() {
-      _isLoading = false;
-    });
-
-    // Clear the state after posting
-    setState(() {
-      _commentController.clear();
-      _selectedMedia = null;
-      mediaUrl = ''; // Reset media URL
-    });
-  }
-
-  Future<void> editPost() async {
-    if (!_hasChanges()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("No changes detected.")),
-      );
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-    });
-
-    final url = Uri.parse('https://www.savieshclub.com/restapi/vendor/editPost.php');
-
-    final Map<String, dynamic> requestBody = {
-      "post_id": widget.postId,
-      "title": "Updated Post Title",
-      "content": _commentController.text,
-      "media_url": mediaUrl,
-      "post_type": selectedValue,
-    };
-
-    try {
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(requestBody),
-      );
-
-      setState(() {
-        _isLoading = false;
-      });
-
-      var responseData = jsonDecode(response.body);
+      final responseData = jsonDecode(response.body);
       if (responseData['status'] == 'success') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Post updated successfully!")),
-        );
-
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => DashBoardScreen()),
-        );
+        _resetForm();
+        _showSuccessDialog("Post added successfully.");
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Failed to update post: ${responseData['message']}")),
-        );
+        _showErrorSnackBar("Failed: ${responseData['message']}");
       }
     } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("An error occurred while updating post")),
-      );
-    }
-  }
-
-  void _removeMedia() {
-    setState(() {
-      mediaUrl = '';
-      _selectedMedia = null;
-    });
-  }
-
-  bool _hasChanges() {
-    return mediaUrl.isNotEmpty || _commentController.text.isNotEmpty || selectedValue != 'News';
-  }
-
-  Future<void> _pickMedia(ImageSource source, {bool isVideo = false}) async {
-    final XFile? media = isVideo
-        ? await _picker.pickVideo(source: source)
-        : await _picker.pickImage(source: source);
-
-    if (media != null) {
-      setState(() {
-        _selectedMedia = media;
-      });
-
-      String? uploadedUrl = await _uploadImage(File(media.path));
-      if (uploadedUrl != null) {
-        setState(() {
-          mediaUrl = uploadedUrl;
-        });
-      }
-    }
-  }
-
-  Future<String?> _uploadImage(File image) async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      // Log original image size
-      int originalSize = image.lengthSync();
-      print("Original Image Size: \${originalSize / 1024} KB");
-
-      // Compress the image
-      File compressedFile = await ImageCompressor.compressImage(image);
-
-      // Log compressed image size
-      int compressedSize = compressedFile.lengthSync();
-      print("Compressed Image Size: \${compressedSize / 1024} KB");
-
-      var uri = Uri.parse('https://www.savieshclub.com/restapi/vendor/image.php');
-      var request = http.MultipartRequest('POST', uri)
-        ..fields['folder'] = 'uploads'
-        ..files.add(await http.MultipartFile.fromPath('image', compressedFile.path));
-
-      var response = await request.send();
-      var responseData = await response.stream.bytesToString();
-      var data = jsonDecode(responseData);
-
-      if (data['status'] == 'success') {
-        return data['data']['url'];
-      }
-    } catch (e) {
-      print("Error: \$e");
+      print("Error posting: $e");
+      _showErrorSnackBar("An error occurred.");
     } finally {
       setState(() {
         _isLoading = false;
       });
     }
+  }
+
+  Future<String?> _uploadImage(File image) async {
+    try {
+      final uri = Uri.parse('https://www.savieshclub.com/restapi/vendor/image.php');
+      final request = http.MultipartRequest('POST', uri)
+        ..fields['folder'] = 'uploads'
+        ..files.add(await http.MultipartFile.fromPath('image', image.path));
+
+      final response = await request.send();
+      final responseData = await response.stream.bytesToString();
+      final data = jsonDecode(responseData);
+
+      return data['status'] == 'success' ? data['data']['url'] : null;
+    } catch (e) {
+      print("Error uploading image: $e");
+    }
     return null;
   }
 
-  void _enableEditing() {
+  void _handlePost() {
+    if (widget.postId != null) {
+      editPost();
+    } else {
+      _postContent();
+    }
+  }
+
+  void _resetForm() {
     setState(() {
-      _isEditingPost = true;
+      _captionController.clear();
+      _selectedMedia = null;
+      mediaUrl = null;
+      _selectedCategory = 'News';
     });
+  }
+
+  void _showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showSuccessDialog(String message) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.black,
+        title: const Text("Success", style: TextStyle(color: Colors.white)),
+        content: Text(message, style: const TextStyle(color: Colors.white70)),
+        actions: [
+          Center(
+            child: TextButton(
+              onPressed: () {
+                Navigator.pop(context); // ✅ First pop the dialog
+                Navigator.pop(context, true); // ✅ Then return to previous screen with result = true
+              },
+              child: Text("OK", style: TextStyle(color: AppColors.yellowHead)),
+            ),
+          ),
+        ],
+        actionsAlignment: MainAxisAlignment.center,
+      ),
+    );
+  }
+
+  void _showMediaPickerSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E1E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildPickerOption(Icons.photo, 'Choose from Gallery', () {
+              Navigator.pop(context);
+              _pickMedia(ImageSource.gallery);
+            }),
+            _buildPickerOption(Icons.camera_alt, 'Take a Photo', () {
+              Navigator.pop(context);
+              _pickMedia(ImageSource.camera);
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPickerOption(IconData icon, String title, VoidCallback onTap) {
+    return ListTile(
+      leading: Icon(icon, color: const Color(0xFFFEEB89)),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: Color(0xFFFEEB89),
+          fontSize: 16,
+          fontFamily: 'Poppins',
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      onTap: onTap,
+    );
+  }
+
+  Future<void> _pickMedia(ImageSource source) async {
+    setState(() => _isLoading = true);
+
+    final XFile? media = await _picker.pickImage(source: source);
+    if (media != null) {
+      setState(() => _selectedMedia = media);
+
+      final uploadedUrl = await _uploadImage(File(media.path));
+      if (uploadedUrl != null) {
+        setState(() => mediaUrl = uploadedUrl);
+      }
+    }
+
+    setState(() => _isLoading = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    double keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
-    double screenHeight = MediaQuery.of(context).size.height;
-
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        title: LayoutBuilder(
-          builder: (context, constraints) {
-            return FittedBox(
-              fit: BoxFit.scaleDown, // Ensures content adapts dynamically
-              child: Row(
-                mainAxisSize: MainAxisSize.min, // Ensures the row takes minimal space
-                children: [
-
-                  Text(
-                    widget.postId != null ? "Edit Post" : "Create Post",  // Change text based on postId
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-
-                  const SizedBox(width: 8), // Adds spacing
-                  GestureDetector(
-                    onTap: _enableEditing, // When clicked, enable editing for dropdown
-                    child: Row(
+      backgroundColor: const Color(0xFF101010),
+      resizeToAvoidBottomInset: true,
+      body: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 80),
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                child: Column(
+                  children: [
+                    const SizedBox(height: 60),
+                    Stack(
+                      alignment: Alignment.center,
                       children: [
-                        DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: selectedValue, // 'News' or 'Event'
-                            icon: Icon(Icons.arrow_drop_down, color: Colors.white),
-                            onChanged: _isEditingPost
-                                ? (String? value) {
-                              setState(() {
-                                selectedValue = value ?? 'News';
-                              });
-                            }
-                                : null, // Disable the dropdown until user starts editing
-                            items: [
-                              DropdownMenuItem<String>(
-                                  value: 'News', child: Text('News', style: TextStyle(color: Colors.black))),
-                              DropdownMenuItem<String>(
-                                  value: 'Event', child: Text('Event', style: TextStyle(color: Colors.black))),
-                            ],
+                        Row(children: [BackButtonWidget()]),
+                        Center(
+                          child: Text(
+                            widget.postId != null ? 'Edit Post' : 'Add Post',
+                            style: const TextStyle(
+                              color: Color(0xFFFEEB89),
+                              fontSize: 20,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-
-                        const SizedBox(width: 8),
-                        Text(
-                          selectedValue,
-                          style: TextStyle(color: Colors.white, fontSize: 16),
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, size: 25, color: Colors.white),
-          onPressed: () {
-            Navigator.pop(context); // Navigate back to the previous screen
-          },
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8.0),
-            child: Container(
-              height: 28,
-              decoration: BoxDecoration(
-                color: Colors.blue,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: TextButton(
-                onPressed: () {
-                  if (widget.postId != null) {
-                    editPost(); // Call update API if postId is not null
-                  } else {
-                    _postContent(); // Call post API if postId is null
-                  }
-                },
-                child: Center(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return Text(
-                        widget.postId != null ? "Update" : "Post", // Change text based on postId
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: constraints.maxWidth < 100 ? 11 : 10,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
+                    const SizedBox(height: 38),
+                    CustomImageWidget(
+                      imageUrl: mediaUrl,
+                      onCancel: () {
+                        setState(() {
+                          mediaUrl = null;
+                          _selectedMedia = null;
+                        });
+                      },
+                    ),
 
-            ),
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _commentController,
-                    decoration: InputDecoration(hintText: "Add a comment..."),
-                    maxLines: null,
-                    keyboardType: TextInputType.multiline,
-                  ),
-                  const SizedBox(height: 20),
 
-                  if (mediaUrl.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      child: Stack(
-                        children: [
-                          ClipRRect(
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: const Color(0x5BD4AD55),
                             borderRadius: BorderRadius.circular(8),
-                            child: mediaUrl.endsWith('.mp4')
-                                ? Container(
-                              height: screenHeight - keyboardHeight - 200,
-                              color: Colors.black,
-                              child: Icon(Icons.play_arrow, size: 50, color: Colors.white),
-                            )
-                                : Image.network(mediaUrl, height: screenHeight - keyboardHeight - 200, width: double.infinity, fit: BoxFit.cover),
                           ),
-                          Positioned(
-                            top: 0,
-                            right: 0,
-                            child: IconButton(
-                              icon: Icon(Icons.cancel, color: Colors.red),
-                              onPressed: _removeMedia,
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: _selectedCategory,
+                              icon: const Icon(Icons.keyboard_arrow_down_outlined, color: Color(0xFFFEEB89), size: 14),
+                              dropdownColor: const Color(0xFF101010),
+                              style: const TextStyle(
+                                color: Color(0xFFFEEB89),
+                                fontSize: 12,
+                                fontFamily: 'Poppins',
+                                fontWeight: FontWeight.w500,
+                              ),
+                              onChanged: (String? newValue) {
+                                if (newValue != null) {
+                                  setState(() {
+                                    _selectedCategory = newValue;
+                                  });
+                                }
+                              },
+                              items: <String>['News', 'Event'].map<DropdownMenuItem<String>>((String value) {
+                                return DropdownMenuItem<String>(
+                                  value: value,
+                                  child: Text(value),
+                                );
+                              }).toList(),
                             ),
                           ),
+                        ),
+                        GestureDetector(
+                          onTap: _showMediaPickerSheet,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0x5BD4AD55),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: const [
+                                Icon(Icons.add_a_photo_outlined, color: Color(0xFFFEEB89), size: 14),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Add More',
+                                  style: TextStyle(
+                                    color: Color(0xFFFEEB89),
+                                    fontSize: 12,
+                                    fontFamily: 'Poppins',
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 30),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Descriptions',
+                        style: TextStyle(
+                          color: const Color(0xFF999999),
+                          fontSize: 20,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      height: 160,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: const Color(0x5BD4AD55),
+                          width: 1,
+                        ),
+                        gradient: LinearGradient(
+                          begin: Alignment(0.50, -1.64),
+                          end: Alignment(0.50, 1.00),
+                          colors: [
+                            AppColors.charcoal,
+                            const Color(0x19676767),
+                          ],
+                        ),
+                      ),
+                      child: TextField(
+                        controller: _captionController,
+                        maxLines: null,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontFamily: 'Urbanist',
+                          fontSize: 14,
+                        ),
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          hintText: 'Write a caption for your post',
+                          hintStyle: TextStyle(
+                            color: Color(0xFF999999),
+                            fontSize: 14,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${_captionController.text.length}/2200',
+                        style: const TextStyle(
+                          color: Color(0xFF999999),
+                          fontSize: 16,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: GestureDetector(
+                  onTap: _isLoading ? null : _handlePost,
+                  child: Container(
+                    height: 49,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFFB27B2B),
+                          Color(0xFFFFEC8A),
+                          Color(0xFFB37C2C),
                         ],
                       ),
                     ),
-                  const SizedBox(height: 12),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      IconButton(icon: Icon(Icons.image), onPressed: () => _pickMedia(ImageSource.gallery)),
-                      IconButton(icon: Icon(Icons.camera_alt), onPressed: () => _pickMedia(ImageSource.camera)),
-                      IconButton(icon: Icon(Icons.video_camera_back), onPressed: () => _pickMedia(ImageSource.gallery, isVideo: true)),
-                    ],
+                    child: _isLoading
+                        ? const SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF545454)),
+                      ),
+                    )
+                        : Text(
+                      widget.postId != null ? 'Update Post' : 'Post',
+                      style: const TextStyle(
+                        color: Color(0xFF545454),
+                        fontSize: 16,
+                        fontFamily: 'Poppins',
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-          if (_isLoading) Center(child: CircularProgressIndicator()),
+          )
         ],
       ),
     );

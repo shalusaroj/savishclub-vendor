@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:savishclub_vendor/view/screens/LegalSupportForm.dart';
-import 'package:savishclub_vendor/view/screens/legalChat_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../widgets/backbutton.dart';
+import '../../widgets/legal_query_card.dart';
+import '../../widgets/legal_support_bottom_bar.dart';
+import 'dashbord.dart';
 
 class LegalSupportListScreen extends StatefulWidget {
   @override
@@ -13,12 +16,34 @@ class LegalSupportListScreen extends StatefulWidget {
 class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
   List<dynamic> queries = [];
   bool isLoading = true;
+  bool isFetchingMore = false;
+  bool hasMore = true;
   String? error;
+  int page = 1;
+  final int limit = 10;
+  late ScrollController _scrollController;
 
   @override
   void initState() {
     super.initState();
+    _scrollController = ScrollController()..addListener(_onScroll);
     fetchLegalQueries();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 200 &&
+        !isFetchingMore &&
+        hasMore) {
+      fetchLegalQueries();
+    }
   }
 
   Future<void> fetchLegalQueries() async {
@@ -31,23 +56,48 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
           const SnackBar(content: Text('Vendor ID not found. Please log in again.')),
         );
       }
+      setState(() => isLoading = false);
       return;
     }
 
-    final String url = "https://www.savieshclub.com/restapi/vendor/legal-support.php?action=get_queries&vendor_id=$vendorId";
+    if (page == 1) {
+      setState(() => isLoading = true);
+    } else {
+      setState(() => isFetchingMore = true);
+    }
+
+    final String url =
+        "https://www.savieshclub.com/restapi/vendor/legal-support.php?action=get_queries&vendor_id=$vendorId&page=$page&limit=$limit";
+
+    final headers = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    };
+
+    // 👇 Print full request details
+    print("📤 Request URL: $url");
+    print("📤 Request Headers: $headers");
 
     try {
-      final response = await http.get(Uri.parse(url));
+      final response = await http.get(
+        Uri.parse(url),
+        headers: headers,
+      );
 
-      // 📌 Print the response body for debugging
-      print("📥 API Response: ${response.body}");
+      print("📥 API Response Page $page: ${response.body}");
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data["status"] == "success") {
+          List<dynamic> newQueries = data["queries"];
           setState(() {
-            queries = data["queries"];
+            queries.addAll(newQueries);
+            hasMore = newQueries.length == limit;
             isLoading = false;
+            isFetchingMore = false;
+            page++;
           });
         } else {
           throw Exception("Failed to fetch queries");
@@ -59,110 +109,95 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
       setState(() {
         error = e.toString();
         isLoading = false;
+        isFetchingMore = false;
       });
-      print("❌ API Error: $e"); // Log error details
+      print("❌ API Error: $e");
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading:  IconButton(
-          icon: Icon(Icons.arrow_back, color: Colors.white, size: 22),
-          onPressed: () {
-            Navigator.pop(context);
-          },
-        ),
-        title: Text("Legal Support List",style: TextStyle(fontSize: 18,color: Colors.white),),
-        backgroundColor: Colors.orange,
-      ),
-      body: isLoading
-          ? Center(child: CircularProgressIndicator())
-          : error != null
-          ? Center(child: Text("Error: $error", style: TextStyle(color: Colors.red)))
-          : queries.isEmpty
-          ? Center(child: Text("No queries found."))
-          : ListView.builder(
-        itemCount: queries.length,
-          itemBuilder: (context, index) {
-            final query = queries[index];
-            return InkWell(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => LegalChatScreen(supportId: query["id"]),
+      return  WillPopScope(
+      onWillPop: () async {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (context) => DashBoardScreen()),
+        );
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Padding(
+          padding: const EdgeInsets.only(left: 16.0, right: 16),
+          child: Column(
+            children: [
+              const SizedBox(height: 60),
+              Row(
+                children: [
+                  BackButtonWidget(),
+                  const SizedBox(width: 40),
+                  const Text(
+                    'Legal support list',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFEEB89),
+                      fontSize: 20,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                );
-              },
-              child: Card(
-                margin: EdgeInsets.all(8),
-                child: ListTile(
-                  title: Text(
-                    query["legal_issue"] ?? "No Title",
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ],
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: Center(
+                  child: isLoading
+                      ? const CircularProgressIndicator()
+                      : error != null
+                      ? Text("Error: $error", style: const TextStyle(color: Colors.red))
+                      : queries.isEmpty
+                      ? Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text("Support Type: ${query["support_type"] ?? "N/A"}"),
-                      Text("Description: ${query["description"] ?? "No Description"}"),
-                      Text("Created At: ${query["created_at"] ?? "N/A"}",
-                          style: TextStyle(color: Colors.grey)),
+                      Container(
+                        height: 190,
+                        width: 180,
+                        child: Image.asset(
+                          "assets/images/kahtaempty.png",
+                          fit: BoxFit.fill,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        "No queries found yet.",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey,
+                        ),
+                      ),
                     ],
-                  ),
-                  trailing: Chip(
-                    label: Text(query["status"] ?? "Unknown"),
-                    backgroundColor: query["status"] == "Pending" ? Colors.orange : Colors.green,
-                    labelStyle: TextStyle(color: Colors.white),
+                  )
+                      : ListView.builder(
+                    controller: _scrollController,
+                    itemCount: queries.length + (isFetchingMore ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index < queries.length) {
+                        return LegalQueryCard(query: queries[index]);
+                      } else {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+                    },
                   ),
                 ),
               ),
-            );
-          }
-
-      ),
-
-      bottomNavigationBar: Container(
-        padding: EdgeInsets.symmetric(vertical: 12, horizontal: 18),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black12,
-              blurRadius: 5,
-              spreadRadius: 1,
-              offset: Offset(0, -2),
-            )
-          ],
-        ),
-        child: ElevatedButton(
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => LegalSupportForm()),
-            );
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.orange,
-            padding: EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28.0),
-            ),
-          ),
-          child: Text(
-            "Create Query",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
+            ],
           ),
         ),
+        bottomNavigationBar: const LegalSupportBottomBar(),
       ),
-
-
     );
   }
 }

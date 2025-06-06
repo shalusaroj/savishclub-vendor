@@ -47,9 +47,6 @@ class _AddProductScreenState extends State<ProductServiceListScreen> with Ticker
   Set<int> _deletingProducts = {}; // Track IDs of deleting products
   Set<int> _deletingServices = {}; // Track IDs of deleting services
 
-
-
-
   @override
   void initState() {
     super.initState();
@@ -61,8 +58,6 @@ class _AddProductScreenState extends State<ProductServiceListScreen> with Ticker
       setState(() {});
     });
   }
-
-
 
   Future<void> deleteProduct(int productId) async {
     if (_deletingProducts.contains(productId)) return; // Prevent multiple taps
@@ -98,8 +93,6 @@ class _AddProductScreenState extends State<ProductServiceListScreen> with Ticker
       });
     }
   }
-
-
   Future<void> deleteServices(int serviceId) async {
     if (_deletingServices.contains(serviceId)) return; // Prevent multiple taps
 
@@ -133,7 +126,6 @@ class _AddProductScreenState extends State<ProductServiceListScreen> with Ticker
       });
     }
   }
-
   Future<void> showDeleteConfirmationDialog(BuildContext context, int productId) async {
     return showDialog<void>(
       context: context,
@@ -165,7 +157,6 @@ class _AddProductScreenState extends State<ProductServiceListScreen> with Ticker
       },
     );
   }
-
   Future<void> serviceDeleteConfirmationDialog(BuildContext context, int serviceId) async {
     return showDialog<void>(
       context: context,

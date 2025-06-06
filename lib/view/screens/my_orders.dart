@@ -1,9 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:savishclub_vendor/view/screens/order_details.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../widgets/DateRangeDropdownMenu.dart';
+import '../../widgets/SearchFieldWidget.dart';
+import '../../widgets/StatusDropdownMenu.dart';
+import '../../widgets/coloors.dart';
+import '../screens/order_details.dart';
 
 class MyOrder extends StatefulWidget {
   const MyOrder({Key? key}) : super(key: key);
@@ -13,22 +17,14 @@ class MyOrder extends StatefulWidget {
 }
 
 class _MyOrderState extends State<MyOrder> {
-  TextEditingController _searchController = TextEditingController();
+  final TextEditingController SearchController = TextEditingController();
   List<Map<String, dynamic>> orders = [];
   List<Map<String, dynamic>> filteredOrders = [];
   bool isLoading = true;
 
   String selectedStatus = "All";
-
-  final List<String> orderStatuses = [
-    "All",
-    "Shipped",
-    "Confirmed",
-    "Cancelled",
-    "Pending",
-    "Delivered",
-    "Offline",
-  ];
+  String selectedDateRange = "All";
+  String searchQuery = "";
 
   @override
   void initState() {
@@ -40,8 +36,6 @@ class _MyOrderState extends State<MyOrder> {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
-    print('Retrieved Vendor ID: $vendorId');
-
     if (vendorId == null || vendorId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Vendor ID not found. Please log in again.')),
@@ -51,12 +45,18 @@ class _MyOrderState extends State<MyOrder> {
 
     final url = Uri.parse(
         'https://www.savieshclub.com/restapi/vendor/getVendorOrders.php?vendorId=$vendorId');
+    final headers = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    };
 
     try {
-      final response = await http.get(url);
+      final response = await http.get(url,
+        headers: headers,
 
-      print("Response Status Code: ${response.statusCode}");
-      print("Response Body: ${response.body}");
+      );
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -65,7 +65,7 @@ class _MyOrderState extends State<MyOrder> {
           List<Map<String, dynamic>> fetchedOrders =
           List<Map<String, dynamic>>.from(data['orders']);
 
-          // Remove duplicate order IDs
+          // Remove duplicate orders
           Set<String> uniqueOrderIds = {};
           List<Map<String, dynamic>> uniqueOrders = [];
 
@@ -84,13 +84,11 @@ class _MyOrderState extends State<MyOrder> {
           });
         }
       } else {
-        print("Failed to load vendor orders: ${response.statusCode}");
         setState(() {
           isLoading = false;
         });
       }
     } catch (e) {
-      print("Error: $e");
       setState(() {
         isLoading = false;
       });
@@ -98,168 +96,258 @@ class _MyOrderState extends State<MyOrder> {
   }
 
   void filterOrders() {
-    if (selectedStatus == "All") {
-      setState(() {
-        filteredOrders = orders;
-      });
-    } else {
-      setState(() {
-        filteredOrders = orders
-            .where((order) =>
-        order['status'].toString().toLowerCase() ==
-            selectedStatus.toLowerCase())
-            .toList();
-      });
+    setState(() {
+      filteredOrders = orders.where((order) {
+        final matchesStatus = selectedStatus == "All" ||
+            order['status'].toString().toLowerCase() ==
+                selectedStatus.toLowerCase();
+
+        final matchesSearch = order['orderid']
+            .toString()
+            .toLowerCase()
+            .contains(searchQuery.toLowerCase());
+
+        final matchesDate = _isOrderInSelectedDateRange(order['datetime']);
+
+        return matchesStatus && matchesSearch && matchesDate;
+      }).toList();
+    });
+  }
+
+  bool _isOrderInSelectedDateRange(String dateTimeString) {
+    if (selectedDateRange == "All") return true;
+
+    try {
+      final orderDate = DateTime.parse(dateTimeString);
+      final now = DateTime.now();
+
+      if (selectedDateRange == "Today") {
+        return orderDate.year == now.year &&
+            orderDate.month == now.month &&
+            orderDate.day == now.day;
+      } else if (selectedDateRange == "Last 7 Days") {
+        return orderDate.isAfter(now.subtract(Duration(days: 7)));
+      } else if (selectedDateRange == "Last 30 Days") {
+        return orderDate.isAfter(now.subtract(Duration(days: 30)));
+      } else if (selectedDateRange == "Last 2 Months") {
+        final twoMonthsAgo = DateTime(now.year, now.month - 2, now.day);
+        return orderDate.isAfter(twoMonthsAgo);
+      }
+    } catch (e) {
+      print("Date parsing error: $e");
     }
+
+    return false;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        title: Text(
-          "My Orders",
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12.0),
-            child: DropdownButton<String>(
-              dropdownColor: Colors.black,
-              value: selectedStatus,
-              icon: Icon(Icons.filter_list, color: Colors.white),
-              style: TextStyle(color: Colors.white),
-              underline: Container(),
-              onChanged: (String? newValue) {
+      backgroundColor: const Color(0xFF101010),
+      body: Padding(
+        padding: const EdgeInsets.only(left: 16.0, right: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 60),
+            const Center(
+              child: Text(
+                'My orders',
+                style: TextStyle(
+                  color: Color(0xFFFEEB89),
+                  fontSize: 20,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 30),
+            SearchFieldWidget(
+              controller: SearchController,
+              onChanged: (value) {
                 setState(() {
-                  selectedStatus = newValue!;
+                  searchQuery = value;
                   filterOrders();
                 });
               },
-              items: orderStatuses.map<DropdownMenuItem<String>>((String status) {
-                return DropdownMenuItem<String>(
-                  value: status,
-                  child: Text(status, style: TextStyle(color: Colors.white)),
-                );
-              }).toList(),
             ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          SizedBox(height: 10),
-          Expanded(
-            child: isLoading
-                ? Center(child: CircularProgressIndicator())
-                : filteredOrders.isEmpty
-                ? Center(
-              child: Text(
-                "No orders found",
-                style: TextStyle(fontSize: 16, color: Colors.grey),
-              ),
-            )
-                : ListView.builder(
-              itemCount: filteredOrders.length,
-              itemBuilder: (context, index) {
-                final order = filteredOrders[index];
-
-                Color containerColor;
-                String orderStatus = order['status'].toString().toLowerCase();
-
-                switch (orderStatus) {
-                  case 'pending':
-                    containerColor = Color(0xFFFFF59D); // Light Yellow
-                    break;
-                  case 'shipped':
-                    containerColor = Color(0xFF90CAF9); // Light Blue
-                    break;
-                  case 'delivered':
-                    containerColor = Color(0xFFA5D6A7); // Light Green
-                    break;
-                  case 'cancelled':
-                  case 'canceled':
-                  case 'cancel':
-                    containerColor = Color(0xFFD32F2F); // Red
-                    break;
-                  default:
-                    containerColor = Color(0xFFE0E0E0); // Gray
-                }
-
-                return Stack(
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: StatusDropdownMenu(
+                    onStatusChanged: (status) {
+                      setState(() {
+                        selectedStatus = status;
+                        filterOrders();
+                      });
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DateRangeDropdownMenu(
+                    onDateRangeChanged: (range) {
+                      setState(() {
+                        selectedDateRange = range;
+                        filterOrders();
+                      });
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : filteredOrders.isEmpty
+                  ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: double.infinity,
-                      margin: EdgeInsets.symmetric(vertical: 10.0, horizontal: 8.0),
-                      decoration: BoxDecoration(
-                        color: containerColor,
-                        borderRadius: BorderRadius.circular(8.0),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.3),
-                            blurRadius: 6,
-                            offset: Offset(0, 4),
-                          ),
+                    SizedBox(
+                      width: 185,
+                      height: 185,
+                      child: Image.asset("assets/images/nodata.png"),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      "No orders found",
+                      style:
+                      TextStyle(fontSize: 16, color: Colors.grey),
+                    ),
+                  ],
+                ),
+              )
+                  : ListView.builder(
+                itemCount: filteredOrders.length,
+                itemBuilder: (context, index) {
+                  final order = filteredOrders[index];
+                  Color containerColor;
+                  String orderStatus =
+                  order['status'].toString().toLowerCase();
+
+                  switch (orderStatus) {
+                    case 'pending':
+                      containerColor = Color(0xFFFFF59D);
+                      break;
+                    case 'shipped':
+                      containerColor = Color(0xFF90CAF9);
+                      break;
+                    case 'delivered':
+                      containerColor = Colors.green;
+                      break;
+                    case 'cancelled':
+                    case 'canceled':
+                    case 'cancel':
+                      containerColor = Color(0xFFD32F2F);
+                      break;
+                    default:
+                      containerColor = Color(0xFFE0E0E0);
+                  }
+
+                  return Container(
+                    margin: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: ShapeDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment(0.50, -1.64),
+                        end: Alignment(0.50, 1.00),
+                        colors: [
+                          AppColors.charcoal,
+                          Color(0x19676767)
                         ],
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          GestureDetector(
-                            onTap: () {
-                              String orderId = order['orderid'].toString();
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => OrderDetailsScreen(orderId: orderId),
-                                ),
-                              );
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 25.0, top: 6, bottom: 6),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text("Order on ${order['datetime']} ",
-                                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Colors.black54)),
-                                      Text("Order ID: ${order['orderid']}",
-                                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Colors.black54)),
-                                      SizedBox(height: 4),
-                                      Text("Payment: ${order['amount']} रु",
-                                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Colors.black54)),
-                                      Text("Status: ${order['status']}",
-                                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Colors.black54)),
-                                    ],
-                                  ),
-                                  SizedBox(width: 50),
-                                  Icon(Icons.arrow_forward_ios_outlined, color: Colors.black54),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Divider(thickness: 2.2, color: Colors.grey[100]),
-                        ],
+                      shape: RoundedRectangleBorder(
+                        side: BorderSide(
+                            width: 1, color: const Color(0x5B999999)),
+                        borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                    SizedBox(height: 10),
-                  ],
-                );
-              },
+                    child: InkWell(
+                      onTap: () {
+                        String orderId = order['orderid'].toString();
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                OrderDetailsScreen(orderId: orderId),
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment:
+                          CrossAxisAlignment.start,
+                          children: [
+                            Text("ID: ${order['orderid']}",
+                                style: const TextStyle(
+                                  color: Color(0xFFE6E6E6),
+                                  fontSize: 16,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w600,
+                                )),
+                            Text("Date: ${order['datetime']}",
+                                style: const TextStyle(
+                                  color: Color(0xFF999999),
+                                  fontSize: 14,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w500,
+                                )),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment:
+                              MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text("${order['amount']} रु",
+                                    style: const TextStyle(
+                                      color: Color(0xFFFEEB89),
+                                      fontSize: 20,
+                                      fontFamily: 'Urbanist',
+                                      fontWeight: FontWeight.w700,
+                                    )),
+                                Container(
+                                  width: 108,
+                                  height: 25,
+                                  decoration: ShapeDecoration(
+                                    shape: RoundedRectangleBorder(
+                                      side: BorderSide(
+                                          width: 1,
+                                          color: containerColor),
+                                      borderRadius:
+                                      BorderRadius.circular(60),
+                                    ),
+                                  ),
+                                  child: Center(
+                                    child: Text(order['status'],
+                                        style: TextStyle(
+                                          color: containerColor,
+                                          fontSize: 14,
+                                          fontFamily: 'Urbanist',
+                                          fontWeight: FontWeight.w500,
+                                        )),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    SearchController.dispose();
     super.dispose();
   }
 }

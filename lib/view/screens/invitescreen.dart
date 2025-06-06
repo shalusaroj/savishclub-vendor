@@ -6,19 +6,40 @@ import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/crossbranding_home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../widgets/backbutton.dart';
+import '../../widgets/coloors.dart';
+
 class VendorListScreen extends StatefulWidget {
   final List<dynamic> vendors;
-  final String couponCode; // ✅ Accept Coupon Code
+  final String couponCode;
 
-
-  const VendorListScreen({Key? key, required this.vendors,required this.couponCode}) : super(key: key);
+  const VendorListScreen({Key? key, required this.vendors, required this.couponCode}) : super(key: key);
 
   @override
   _VendorListScreenState createState() => _VendorListScreenState();
 }
 
 class _VendorListScreenState extends State<VendorListScreen> {
-  Map<String, bool> invitedVendors = {}; // Track invited vendors
+  Map<String, bool> invitedVendors = {};
+  TextEditingController _searchController = TextEditingController();
+  String searchQuery = '';
+  List<dynamic> filteredVendors = [];
+
+  @override
+  void initState() {
+    super.initState();
+    filteredVendors = widget.vendors;
+  }
+
+  void _filterVendors(String query) {
+    setState(() {
+      searchQuery = query;
+      filteredVendors = widget.vendors.where((vendor) {
+        final name = vendor['name'].toString().toLowerCase();
+        return name.contains(query.toLowerCase());
+      }).toList();
+    });
+  }
 
   Future<void> inviteVendor(String approvedByVendorId) async {
     final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/invite_vendor.php';
@@ -37,194 +58,259 @@ class _VendorListScreenState extends State<VendorListScreen> {
       'approved_by_vendor_id': approvedByVendorId,
     };
 
-    print("📤 Sending Request: $requestBody"); // Log request body
+    print("📤 Invite Request Body: $requestBody");
 
     try {
       final response = await http.post(
         Uri.parse(apiUrl),
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',  // ✅ Change to form-encoded
-        },
-        body: requestBody, // ✅ Send as a Map (not JSON)
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: requestBody,
       );
 
-      print("🔄 Response Status: ${response.statusCode}");
-      print("📥 Response Body: ${response.body}"); // ✅ Log response body
+      print("📥 Invite Response Body: ${response.body}");
 
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
-        print("✅ Parsed Response: ${json.encode(responseData)}"); // ✅ Log parsed response
 
         if (responseData['status'] == 'success') {
           setState(() {
             invitedVendors[approvedByVendorId] = true;
           });
-          print("✅ Invitation successfully sent to: $approvedByVendorId");
         } else {
-          print("❌ Error: ${responseData['message']}");
+          print("❌ Invite Error: ${responseData['message']}");
         }
       } else {
-        print("❌ Failed to send invitation. Status Code: ${response.statusCode}");
+        print("❌ Invite Failed. Status Code: ${response.statusCode}");
       }
     } catch (error) {
-      print("⚠️ Error in inviteVendor API: $error");
+      print("⚠️ Invite API Error: $error");
     }
   }
 
+  Future<void> cancelInvite(String approvalId) async {
+    final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/cancel_invite.php';
 
-  @override
-  void initState() {
-    super.initState();
-    print("🔍 Coupon Code: ${widget.couponCode}");
+    final Map<String, String> requestBody = {
+      'approval_id': approvalId,
+    };
 
+    print("📤 Cancel Request Body: $requestBody");
+
+    try {
+      final response = await http.post(
+        Uri.parse(apiUrl),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: requestBody,
+      );
+
+      print("📥 Cancel Response Body: ${response.body}");
+
+      if (response.statusCode == 200) {
+        final responseData = json.decode(response.body);
+
+        if (responseData['status'] == 'success') {
+          setState(() {
+            invitedVendors.remove(approvalId);
+          });
+        } else {
+          print("❌ Cancel Error: ${responseData['message']}");
+        }
+      } else {
+        print("❌ Cancel Failed. Status Code: ${response.statusCode}");
+      }
+    } catch (error) {
+      print("⚠️ Cancel API Error: $error");
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
+    return WillPopScope(
+      onWillPop: () async {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => CrossBrandingHome()),
+        );
+        return false;
+      },
+      child: Scaffold(
         backgroundColor: Colors.black,
-        elevation: 5,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, size: 24, color: Colors.white),
-          onPressed: () {
-            Navigator.pop(context);
-          },
-        ),
-        title: Text(
-          "Invite Vendors",
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white),
-        ),
-        centerTitle: true,
-      ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.white24, Colors.white38],
+        body: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.white24, Colors.white38],
+            ),
           ),
-        ),
-        child: Column(
-          children: [
-            // Animated Text at the Top
-            Padding(
-              padding: EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-              child: Center(
-                child: AnimatedTextKit(
-                  animatedTexts: [
-                    TypewriterAnimatedText(
-                      "Are you ready to send invitations?",
-                      textStyle: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(height: 60),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: MediaQuery.of(context).size.width * 0.04),
+                child: Row(
+                  children: [
+                    BackButtonWidget(),
+                    SizedBox(width: 60),
+                    Text(
+                      'Invite Vendor',
+                      style: TextStyle(
+                        color: const Color(0xFFFEEB89),
+                        fontSize: 20,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w700,
                       ),
-                      speed: Duration(milliseconds: 80),
-                    ),
-                    TypewriterAnimatedText(
-                      "Find and invite your nearest vendors!",
-                      textStyle: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.black,
-                      ),
-                      speed: Duration(milliseconds: 80),
                     ),
                   ],
-                  repeatForever: true, // Makes animation loop
                 ),
               ),
-            ),
-            Expanded(
-              child: widget.vendors.isEmpty
-                  ? Center(
-                child: Text(
-                  "No vendors available",
-                  style: TextStyle(color: Colors.white60, fontSize: 16),
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                child: Center(
+                  child: AnimatedTextKit(
+                    animatedTexts: [
+                      TypewriterAnimatedText(
+                        "Are you ready to send invitations?",
+                        textStyle: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF999999),
+                        ),
+                        speed: Duration(milliseconds: 80),
+                      ),
+                      TypewriterAnimatedText(
+                        "Find and invite your nearest vendors!",
+                        textStyle: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF999999),
+                        ),
+                        speed: Duration(milliseconds: 80),
+                      ),
+                    ],
+                    repeatForever: true,
+                  ),
                 ),
-              )
-                  : ListView.builder(
-                padding: EdgeInsets.all(12),
-                itemCount: widget.vendors.length,
-                itemBuilder: (context, index) {
-                  var vendor = widget.vendors[index];
-                  String vendorId = vendor['id'].toString();
-                  bool isInvited = invitedVendors[vendorId] ?? false;
-
-                  return Card(
-                    elevation: 5,
-                    margin: EdgeInsets.symmetric(vertical: 8),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Container(
+                  height: 60,
+                  decoration: ShapeDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment(0.50, -1.64),
+                      end: Alignment(0.50, 1.00),
+                      colors: [AppColors.charcoal, AppColors.charcoalDark],
+                    ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    color: Colors.grey.shade800,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                      title: Text(
-                        vendor['name'],
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
-                      trailing: ElevatedButton(
-                        onPressed: isInvited
-                        ? null // Disable button if already invited
-                        : () async {
-                  print("🔄 Sending invite to: ${vendor['name']} (Vendor ID: $vendorId) with Coupon: ${widget.couponCode}");
-
-                  await inviteVendor(vendorId); // ✅ Pass Vendor ID only, Coupon Code is inside inviteVendor
-
-                  print("✅ Invitation sent to: ${vendor['name']}");
-                  },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isInvited ? Colors.grey : Colors.green,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      elevation: 3,
-                    ),
-                    child: Text(
-                      isInvited ? "Invited" : "Invite",
-                      style: TextStyle(color: Colors.white, fontSize: 14),
+                      side: BorderSide(width: 1, color: const Color(0x5BD4AD55)),
+                      borderRadius: BorderRadius.circular(35),
                     ),
                   ),
-
-
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: _filterVendors,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: 'Search vendor by name',
+                      hintStyle: const TextStyle(color: Colors.white54, fontSize: 14),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      border: InputBorder.none,
+                      suffixIcon: const Icon(Icons.search, color: Colors.white),
+                    ),
                   ),
-                  );
-                },
+                ),
               ),
-            ),
-          ],
+              Expanded(
+                child: filteredVendors.isEmpty
+                    ? Center(
+                  child: Text(
+                    "No vendors found",
+                    style: TextStyle(color: AppColors.yellowHead, fontSize: 16),
+                  ),
+                )
+                    : ListView.builder(
+                  padding: EdgeInsets.all(12),
+                  itemCount: filteredVendors.length,
+                  itemBuilder: (context, index) {
+                    var vendor = filteredVendors[index];
+                    String vendorId = vendor['id'].toString();
+                    bool isInvited = invitedVendors[vendorId] ?? false;
+
+                    return Container(
+                      margin: EdgeInsets.symmetric(vertical: 8),
+                      decoration: ShapeDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment(0.50, -1.64),
+                          end: Alignment(0.50, 1.00),
+                          colors: [AppColors.charcoal, AppColors.charcoalDark],
+                        ),
+                        shape: RoundedRectangleBorder(
+                          side: BorderSide(width: 1, color: const Color(0x5BD4AD55)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: ListTile(
+                        contentPadding: EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                        title: Text(
+                          vendor['name'],
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        trailing: GestureDetector(
+                          onTap: () async {
+                            if (isInvited) {
+                              await cancelInvite(vendorId);
+                            } else {
+                              await inviteVendor(vendorId);
+                            }
+                          },
+                          child: Opacity(
+                            opacity: 1.0,
+                            child: Container(
+                              decoration: ShapeDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.centerLeft,
+                                  end: Alignment.centerRight,
+                                  colors: [
+                                    Color(0xFFB27B2B),
+                                    Color(0xFFFFEC8A),
+                                    Color(0xFFB37C2C),
+                                  ],
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                              ),
+                              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              child: Text(
+                                isInvited ? "Cancel" : "Invite",
+                                style: TextStyle(
+                                  color: const Color(0xFF303030),
+                                  fontSize: 16,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-
-      bottomNavigationBar: Container(
-        padding: EdgeInsets.all(12),
-        color: Colors.white,
-        child: ElevatedButton(
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => CrossBrandingHome()), // Navigate to next screen
-            );
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.black,
-            padding: EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          child: Text(
-            "Done",
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-          ),
-        ),
-      ),
-
-
-
     );
   }
 }

@@ -1,15 +1,13 @@
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart'; // Import image_picker package
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/upload_document.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
+import '../../widgets/backbutton.dart';
+import '../../widgets/coloors.dart';
 import 'product_service_list.dart';
-
-
 
 class AddServicesScreen extends StatefulWidget {
   final int? serviceId;
@@ -111,7 +109,6 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     }
   }
 
-
   Future<void> _pickImage(ImageSource source) async {
     final pickedFile = await ImagePicker().pickImage(source: source);
     if (pickedFile != null) {
@@ -122,13 +119,8 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     }
   }
 
-
   Future<void> updateServices() async {
     final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/editService.php';
-
-
-
-
 
     List<Map<String, String>> mediaList = uploadedImageUrls.map((imageUrl) {
       return {
@@ -188,7 +180,6 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       });
     }
   }
-
 
   Future<void> _addService() async {
     final url = 'https://www.savieshclub.com/restapi/vendor/addService.php';
@@ -269,7 +260,6 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       );
     }
   }
-
 
   Future<void> fetchServiceData() async {
     final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/getServiceById.php?serviceid=${widget.serviceId}';
@@ -397,36 +387,41 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[100],
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        title: Text(
-          widget.serviceId != null && widget.serviceId != 0 ? "Update Service" : "Add Service", // Conditional title
-          style: TextStyle(fontSize: 15, color: Colors.black, fontWeight: FontWeight.w600),
-        ),
-        centerTitle: true,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, size: 28, color: Colors.black),
-          onPressed: () {
-            Navigator.pop(context);
-          },
-        ),
-      ),
-      body:  isLoading
-          ? const Center(child: CircularProgressIndicator(color: Colors.black))
-          :SingleChildScrollView(
+      backgroundColor: Colors.black,
+      body: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(height: 22),
+              SizedBox(height: 60),
+              Padding(
+                padding: const EdgeInsets.only(left: 8.0),
+                child: Row(
+                  children:  [
+                    BackButtonWidget(),
+                    SizedBox(width: 75),
+                    Center(
+                      child: Text(
+                        widget.serviceId != null && widget.serviceId != 0 ? "Update Service" : "Add Service", // Conditional title
+                        style: TextStyle(
+                          color: Color(0xFFFEEB89),
+                          fontSize: 20,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 40),
 
 
               Container(
                 child: SingleChildScrollView(
                   child: SizedBox(
-                    height: MediaQuery.of(context).size.height+600, // Adjust height dynamically
+                    height: MediaQuery.of(context).size.height+100, // Adjust height dynamically
                     width: double.infinity,
                     child: _buildServiceUI(),
                   ),
@@ -437,60 +432,97 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
         ),
       ),
 
-      bottomNavigationBar: Container(
-        padding: EdgeInsets.symmetric(vertical: 12, horizontal: 18),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black12,
-              blurRadius: 5,
-              spreadRadius: 1,
-              offset: Offset(0, -2),
-            )
-          ],
-        ),
-        child: ElevatedButton(
-          onPressed: widget.serviceId != null ? updateServices : _addService, // Choose function dynamically
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.orange,
-            padding: EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28.0),
+        bottomNavigationBar: Container(
+          width: double.infinity,
+          height: MediaQuery.of(context).size.height * 0.12,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(0.50, -1.64),
+              end: Alignment(0.50, 1.00),
+              colors: [
+                AppColors.charcoal,
+                const Color(0x19676767),
+              ],
+            ),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(25),
+              topRight: Radius.circular(25),
+            ),
+            border: const Border(
+              top: BorderSide(width: 1, color: Color(0x5B999999)),
             ),
           ),
-          child: Text(
-            widget.serviceId != null ? 'Update Services' : 'Add Services', // Change button text
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12),
+            child: Column(
+              children: [
+                Container(
+                  height: 49,
+                  width: double.infinity,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(36),
+                    gradient: const LinearGradient(
+                      colors: [
+                        Color(0xFFB27B2B),
+                        Color(0xFFFFEC8A),
+                        Color(0xFFB37C2C),
+                      ],
+                    ),
+                  ),
+                  child: FittedBox(
+                    child: Text(
+                      widget.serviceId != null ? 'Update Service' : 'Add Service',
+                      style: const TextStyle(
+                        color: Color(0xFF545454),
+                        fontSize: 16,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-      ),
-
 
     );
   }
 
 
+  Widget buildThemedContainer({required Widget child, double height = 55}) {
+    return Container(
+      width: double.infinity,
+      height: height,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: ShapeDecoration(
+        gradient: LinearGradient(
+          begin: Alignment(0.50, -1.64),
+          end: Alignment(0.50, 1.00),
+          colors: [
+            AppColors.charcoal,
+            AppColors.charcoalDark,
+          ],
+        ),
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(
+            width: 1,
+            color: Color(0x5BD4AD55),
+          ),
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+      child: child,
+    );
+  }
 
 
-
-  // Build Service UI
   Widget _buildServiceUI() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Add Images',
-          style: TextStyle(
-            color: Colors.black,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+
         SizedBox(height: 10),
         GestureDetector(
           onTap: () async {
@@ -504,10 +536,10 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                       leading: Icon(Icons.photo),
                       title: Text('Pick from Gallery'),
                       onTap: () async {
-                        Navigator.pop(context); // Close the modal
-                        await _pickImage(ImageSource.gallery); // Pick image from gallery
+                        Navigator.pop(context);
+                        await _pickImage(ImageSource.gallery);
                         if (_selectedImage != null) {
-                          uploadImage(); // Upload image if one is selected
+                          uploadImage();
                         }
                       },
                     ),
@@ -515,10 +547,10 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                       leading: Icon(Icons.camera_alt),
                       title: Text('Take a Photo'),
                       onTap: () async {
-                        Navigator.pop(context); // Close the modal
-                        await _pickImage(ImageSource.camera); // Take a photo
+                        Navigator.pop(context);
+                        await _pickImage(ImageSource.camera);
                         if (_selectedImage != null) {
-                          uploadImage(); // Upload image if one is selected
+                          uploadImage();
                         }
                       },
                     ),
@@ -528,342 +560,319 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
             );
           },
           child: Container(
+            width: double.infinity,
+            height: 180,
             padding: EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  ...uploadedImageUrls.map((imageUrl) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 6.0),
-                      child: Container(
-                        width: 80,
-                        height: 80,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          image: DecorationImage(
-                            image: NetworkImage(imageUrl), // Load images from URL
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-
-                  // Add Image Button (Only if less than 5 images are uploaded)
-                  if (uploadedImageUrls.length < 5)
-                    GestureDetector(
-                      onTap: () async {
-                        await _pickImage(ImageSource.gallery);
-                        if (_selectedImage != null) {
-                          uploadImage();
-                        }
-                      },
-                      child: Container(
-                        width: 80,
-                        height: 80,
-                        decoration: BoxDecoration(
-                          color: Color(0xFCFDDECB),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(Icons.add, color: Colors.red),
-                      ),
-                    ),
-
-                  SizedBox(width: 6),
-                  Text(
-                    'CLICK TO\nUPLOAD IMAGE',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      color: Colors.red,
-                    ),
-                  ),
+            decoration: ShapeDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(0.50, -1.64),
+                end: Alignment(0.50, 1.00),
+                colors: [
+                  AppColors.charcoal,
+                  AppColors.charcoalDark,
                 ],
               ),
+              shape: RoundedRectangleBorder(
+                side: BorderSide(
+                  width: 1,
+                  color: const Color(0x5BD4AD55),
+                ),
+                borderRadius: BorderRadius.circular(23),
+              ),
+              shadows: [
+                BoxShadow(
+                  color: Color(0x1C000000),
+                  blurRadius: 2,
+                  offset: Offset(0, 2),
+                )
+              ],
             ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Text(
+                    'Add image',
+                    textAlign: TextAlign.left,
+                    style: TextStyle(
+                      color: const Color(0xFFE6E6E6),
+                      fontSize: 20,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
 
+                SizedBox(height: 18,),
+                Center(
+                  child: Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ..._selectedImages.map((imagePath) {
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 6.0),
+                              child: Container(
+                                width: 50,
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.grey.shade300),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: imagePath.startsWith('http')
+                                      ? Image.network(
+                                    imagePath,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) =>
+                                        Icon(Icons.error, color: Colors.red),
+                                  )
+                                      : Image.file(
+                                    File(imagePath),
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                          if (_selectedImages.length < 5)
+                            GestureDetector(
+                              onTap: () async {
+                                await _pickImage(ImageSource.gallery);
+                                if (_selectedImage != null) {
+                                  uploadImage();
+                                }
+                              },
+                              child: Container(
+                                width: 50,
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  color: Color(0xFF987E59),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Color(0xFF70460A)),
+                                ),
+                                alignment: Alignment.center,
+                                child: Icon(Icons.add, color: Color(0xFF754705)),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
 
-          ),
-        ),
+                SizedBox(height: 8,),
 
+                Center(
+                  child: Text(
+                    'CLICK TO\nUPLOAD IMAGE',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: const Color(0xFF999999),
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
 
-
-
-        SizedBox(height: 18),
-
-        Text(
-          'NAME OF SERVICE',
-          style: TextStyle(
-            color: Color(0xFCFBE5D7),
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-
-        SizedBox(height: 9),
-
-        TextField(
-          controller: _serviceNameController,
-          decoration: InputDecoration(
-            labelText: 'Enter service Name',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+              ],
             ),
           ),
         ),
-        SizedBox(height: 13),
 
-        Text(
-          'SUBHEADING',
-          style: TextStyle(
-            color: Color(0xFCFBE5D7),
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
+        SizedBox(height: 40),
+
+        buildThemedContainer(
+          child: TextField(
+            controller: _serviceNameController,
+            style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+
+            decoration: InputDecoration.collapsed(hintText: 'Enter Product Name'),
           ),
         ),
 
-        SizedBox(height: 9),
+        SizedBox(height: 16),
 
-        TextField(
-          controller: _servicesubController,
-          decoration: InputDecoration(
-            labelText: 'Enter Service subheading',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
+
+        buildThemedContainer(
+          child: TextField(
+            controller: _servicesubController,
+            style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+            decoration: InputDecoration.collapsed(hintText: 'Enter Service subheading'),
           ),
         ),
 
-        SizedBox(height: 9),
-
-
-        Text(
-          'CONTENT',
-          style: TextStyle(
-            color: Color(0xFCFBE5D7),
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
+        SizedBox(height: 16),
+        buildThemedContainer(
+          child: TextField(
+            controller: _serviceContentController,
+            style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+            decoration: InputDecoration.collapsed(hintText: 'Enter services Content'),
+            maxLines: 3,
           ),
         ),
+        SizedBox(height: 16),
 
-        SizedBox(height: 9),
-        TextField(
-          controller: _serviceContentController,
-          decoration: InputDecoration(
-            labelText: 'Enter services Content',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          maxLines: 3,
-        ),
-        SizedBox(height: 13),
-
-        Text(
-          'PRICE',
-          style: TextStyle(
-            color: Color(0xFCFBE5D7),
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        SizedBox(height: 9),
 
         Row(
           children: [
             Expanded(
               flex: 3,
-              child: TextField(
-                controller: _SpriceController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'RPrice',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+              child: buildThemedContainer(
+                child: TextField(
+                  controller: _SpriceController,
+                  style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration.collapsed(hintText: 'RPrice'),
                 ),
               ),
             ),
             SizedBox(width: 10),
             Expanded(
               flex: 3,
-              child: TextField(
-                controller: _RpriceController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'DPrice',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+              child: buildThemedContainer(
+                child: TextField(
+                  controller: _RpriceController,
+                  style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration.collapsed(hintText: 'DPrice'),
                 ),
               ),
             ),
           ],
         ),
 
-        SizedBox(height: 13),
+        SizedBox(height: 16),
 
-
-
-        Text(
-          'SERVICE SUBCATEGORY',
-          style: TextStyle(
-            color: Color(0xFCFBE5D7),
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-
-        SizedBox(height: 9),
-        DropdownButtonFormField<String>(
-          value: _selectedCategory,
-          decoration: InputDecoration(
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            labelText: 'Category',
-          ),
-          items: _selectedCategory != null
-              ? [
-            DropdownMenuItem<String>(
-              value: _selectedCategory,
-              child: Text(_selectedCategory!),
-            ),
-          ]
-              : [],
-          onChanged: null, // ❌ Disabled Editing
-        ),
-
-        Text(
-          'SERVICE CATEGORY',
-          style: TextStyle(
-            color: Color(0xFCFBE5D7),
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-
-        SizedBox(height: 9),
-        DropdownButtonFormField<String>(
-          value: _selectedSubcategory,
-          decoration: InputDecoration(
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            labelText: 'Subcategory',
-          ),
-          items: _selectedSubcategory != null
-              ? [
-            DropdownMenuItem<String>(
-              value: _selectedSubcategory,
-              child: Text(_selectedSubcategory!),
-            ),
-          ]
-              : [],
-          onChanged: null, // ❌ Disabled Editing
-        ),
-
-        SizedBox(height: 13),
-
-
-
-
-        Text(
-          'STATUS',
-          style: TextStyle(
-            color: Color(0xFCFBE5D7),
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-
-        SizedBox(height: 9),
-        DropdownButtonFormField<String>(
-          value: _statusController.text.isNotEmpty ? _statusController.text : null, // Set initial value if available
-          decoration: InputDecoration(
-            labelText: 'Status',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+        buildThemedContainer(
+          child: DropdownButtonFormField<String>(
+            value: _selectedCategory,
+            style: TextStyle(color: Color(0xFF999999)), // Selected value color
+            dropdownColor: AppColors.charcoalDark, // Optional: dropdown background theme
+            decoration: InputDecoration.collapsed(hintText: ''), // Remove default decoration
+            items: _selectedCategory != null
+                ? [
+              DropdownMenuItem<String>(
+                value: _selectedCategory,
+                child: Text(
+                  _selectedCategory!,
+                  style: TextStyle(color: Color(0xFF999999)), // Menu item text color
+                ),
+              ),
+            ]
+                : [],
+            onChanged: null, // Disabled editing
+            hint: Text(
+              'Category',
+              style: TextStyle(color: Colors.white70),
             ),
           ),
-          items: ['Active', 'Inactive'].map((String status) {
-            return DropdownMenuItem<String>(
-              value: status,
-              child: Text(status),
-            );
-          }).toList(),
-          onChanged: (newValue) {
-            setState(() {
-              _statusController.text = newValue!;
-            });
-          },
         ),
 
-        SizedBox(height: 13),
 
-        Text(
-          'NUMBER Of SERVICES',
-          style: TextStyle(
-            color: Color(0xFCFBE5D7),
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        SizedBox(height: 16),
 
-        SizedBox(height: 9),
-        TextField(
-          controller: _stockNumbController,
-          decoration: InputDecoration(
-            labelText: 'Quantity',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+        buildThemedContainer(
+          child: DropdownButtonFormField<String>(
+            value: _selectedSubcategory,
+            style: TextStyle(color: Color(0xFF999999)),
+            dropdownColor: AppColors.charcoalDark,
+            decoration: InputDecoration.collapsed(hintText: ''), // Matches theme
+            items: _selectedSubcategory != null
+                ? [
+              DropdownMenuItem<String>(
+                value: _selectedSubcategory,
+                child: Text(
+                  _selectedSubcategory!,
+                  style: TextStyle(color: Color(0xFF999999)),
+                ),
+              ),
+            ]
+                : [],
+            onChanged: null,
+            hint: Text(
+              'Subcategory',
+              style: TextStyle(color: Colors.white70),
             ),
           ),
-          maxLines: 1,
         ),
-        SizedBox(height: 13),
 
-        Text(
-          'LOCATION',
-          style: TextStyle(
-            color: Color(0xFCFBE5D7),
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
+        SizedBox(height: 16),
+
+        buildThemedContainer(
+          child: DropdownButtonFormField<String>(
+            value: _statusController.text.isNotEmpty ? _statusController.text : null,
+            style: const TextStyle(color: Colors.white), // 👈 Selected item text
+            dropdownColor: Colors.black,                 // 👈 Dropdown list background
+            decoration: const InputDecoration.collapsed(hintText: ''),
+            items: ['Active', 'Inactive'].map((String status) {
+              return DropdownMenuItem<String>(
+                value: status,
+                child: Text(
+                  status,
+                  style: const TextStyle(color: Colors.white), // 👈 Dropdown item text
+                ),
+              );
+            }).toList(),
+            onChanged: (newValue) {
+              setState(() {
+                _statusController.text = newValue!;
+              });
+            },
+            hint: const Text(
+              'Status',
+              style: TextStyle(color: Colors.white70), // 👈 Hint text
+            ),
           ),
         ),
 
-        SizedBox(height: 9),
-        DropdownButtonFormField<String>(
-          value: _selectedLocation, // Stores the selected value
-          decoration: InputDecoration(
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            labelText: 'Select Location',
+
+
+    SizedBox(height: 16),
+
+        buildThemedContainer(
+          child: TextField(
+            controller: _stockNumbController,
+            style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+            decoration: InputDecoration.collapsed(hintText: 'Quantity'),
+            maxLines: 1,
           ),
-          items: [
-            DropdownMenuItem(
-              value: 'At Home',
-              child: Text('At Home'),
-            ),
-            DropdownMenuItem(
-              value: 'In Shop',
-              child: Text('In Shop'),
-            ),
-          ],
-          onChanged: (String? newValue) {
-            setState(() {
-              _selectedLocation = newValue; // Updates the selected location
-            });
-          },
         ),
-        SizedBox(height: 13),
+        SizedBox(height: 16),
+        buildThemedContainer(
+          child: DropdownButtonFormField<String>(
+            value: _selectedLocation,
+            style: const TextStyle(color: Colors.white), // 👈 Selected value color
+            dropdownColor: Colors.black,                 // 👈 Dropdown background
+            decoration: const InputDecoration.collapsed(hintText: ''), // No border
+            items: const [
+              DropdownMenuItem(
+                value: 'At Home',
+                child: Text('At Home', style: TextStyle(color: Colors.white)), // 👈 Item text
+              ),
+              DropdownMenuItem(
+                value: 'In Shop',
+                child: Text('In Shop', style: TextStyle(color: Colors.white)), // 👈 Item text
+              ),
+            ],
+            onChanged: (String? newValue) {
+              setState(() {
+                _selectedLocation = newValue;
+              });
+            },
+            hint: const Text(
+              'Select Location',
+              style: TextStyle(color: Colors.white70), // 👈 Hint text
+            ),
+          ),
+        ),
+
+
+
+    SizedBox(height: 13),
 
       ],
     );

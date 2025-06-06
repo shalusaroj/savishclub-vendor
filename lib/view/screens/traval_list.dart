@@ -1,166 +1,233 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:intl/intl.dart';
-import 'package:savishclub_vendor/view/screens/TravalChat_screen.dart';
-import 'package:savishclub_vendor/view/screens/TravelPortal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'package:savishclub_vendor/view/screens/TravalChat_screen.dart';
+import '../../widgets/TravelBookingCard.dart';
+import '../../widgets/TravelBottomBar.dart';
+import '../../widgets/backbutton.dart';
+import 'dashbord.dart';
 
 class TravelListScreen extends StatefulWidget {
   @override
-  _BookingFormState createState() => _BookingFormState();
+  _TravelListScreenState createState() => _TravelListScreenState();
 }
 
-class _BookingFormState extends State<TravelListScreen> {
-  DateTime? checkInDate;
-  DateTime? checkOutDate;
-  int adults = 1;
-  int children = 0;
-  int rooms = 1;
-  bool isPetFriendly = false;
-  String address = "";
+class _TravelListScreenState extends State<TravelListScreen> {
   List<Map<String, dynamic>> bookings = [];
+  bool isLoading = true;
+  bool isLoadingMore = false;
+  bool hasMore = true;
+  int currentPage = 1;
+  final int limit = 10;
+
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    _fetchTravalBookings();
+    _fetchTravelBookings(page: currentPage);
+
+    _scrollController.addListener(() {
+      if (_scrollController.position.pixels >=
+          _scrollController.position.maxScrollExtent - 200 &&
+          !isLoadingMore &&
+          hasMore &&
+          !isLoading) {
+        _fetchMoreTravelBookings();
+      }
+    });
   }
 
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
+  Future<void> _fetchTravelBookings({int page = 1}) async {
+    if (page == 1) {
+      setState(() {
+        isLoading = true;
+        bookings = [];
+        hasMore = true;
+      });
+    } else {
+      setState(() {
+        isLoadingMore = true;
+      });
+    }
 
-  Future<void> _fetchTravalBookings() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
     if (vendorId == null || vendorId.isEmpty) {
-      print("Vendor ID not found!");
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+        );
+      }
+      setState(() {
+        isLoading = false;
+        isLoadingMore = false;
+      });
       return;
     }
-    final url = Uri.parse("https://www.savieshclub.com/restapi/vendor/travel-support.php?action=get_queries&vendor_id=$vendorId");
-    final response = await http.get(url);
 
-    print("Response Status Code: ${response.statusCode}");
-    print("Response Body: ${response.body}");
+    final url = Uri.parse(
+      "https://www.savieshclub.com/restapi/vendor/travel-support.php?action=get_queries&vendor_id=$vendorId&page=$page&limit=$limit",
+    );
 
-    if (response.statusCode == 200) {
-      final decodedResponse = json.decode(response.body);
-      setState(() {
-        bookings = List<Map<String, dynamic>>.from(decodedResponse['queries'] ?? []);
-      });
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Failed to fetch booking data")),
+    final headers = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    };
+
+    try {
+      final response = await http.get(
+        url,
+        headers: headers,
       );
+      if (response.statusCode == 200) {
+        final decodedResponse = json.decode(response.body);
+
+        List<Map<String, dynamic>> fetchedBookings =
+        List<Map<String, dynamic>>.from(decodedResponse['queries'] ?? []);
+
+        setState(() {
+          if (page == 1) {
+            bookings = fetchedBookings;
+          } else {
+            bookings.addAll(fetchedBookings);
+          }
+
+          // If fetched less than limit, no more data
+          hasMore = fetchedBookings.length == limit;
+          currentPage = page;
+          isLoading = false;
+          isLoadingMore = false;
+        });
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("Failed to fetch booking data")),
+          );
+        }
+        setState(() {
+          isLoading = false;
+          isLoadingMore = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Error fetching data")),
+        );
+      }
+      setState(() {
+        isLoading = false;
+        isLoadingMore = false;
+      });
     }
   }
 
+  Future<void> _fetchMoreTravelBookings() async {
+    if (!hasMore) return;
+    await _fetchTravelBookings(page: currentPage + 1);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-          backgroundColor: Color(0xFFF7871B),
-          leading:  IconButton(
-            icon: Icon(Icons.arrow_back, color: Colors.white, size: 22),
-            onPressed: () {
-              Navigator.pop(context);
-            },
-          ),
-          title: Text("Travel Assistance & Support List",style: TextStyle(fontSize: 18,color: Colors.white),)),      body: Column(
-        children: [
-          Expanded(
-            child: bookings.isEmpty
-                ? Center(child: CircularProgressIndicator())
-                :  ListView.builder(
-              itemCount: bookings.length,
-              itemBuilder: (context, index) {
-                final booking = bookings[index];
-                return   InkWell(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => TravalchatScreen(supportId: booking["id"]),
-                      ),
-                    );
-                  },
-                  child: Card(
-                    margin: EdgeInsets.all(8),
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    child: ListTile(
-                      title: Text("Destination: ${booking['destination']}",
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(height: 6),
-                          Text("Check-in: ${booking['checkin_date']} - Check-out: ${booking['checkout_date']}",
-                              style: TextStyle(fontSize: 16)),
-                          Text("Guests: ${booking['guests']}, Rooms: ${booking['rooms']}",
-                              style: TextStyle(fontSize: 16)),
-                          Text("Description: ${booking['description']}",
-                              style: TextStyle(fontSize: 14, fontStyle: FontStyle.italic)),
-                        ],
-                      ),
-                      trailing: Chip(
-                        label: Text(booking["status"] ?? "Unknown"),
-                        backgroundColor:
-                        booking["status"] == "Pending" ? Colors.orange : Colors.green,
-                        labelStyle: TextStyle(color: Colors.white),
-                      ),
+    return WillPopScope(
+      onWillPop: () async {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (context) => DashBoardScreen()),
+        );
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Padding(
+          padding: const EdgeInsets.only(left: 16.0, right: 16),
+          child: Column(
+            children: [
+              SizedBox(height: 60),
+              Row(
+                children: [
+                  BackButtonWidget(),
+                  SizedBox(width: 40),
+                  Text(
+                    'Travel support list',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: const Color(0xFFFEEB89),
+                      fontSize: 20,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                );
-              },
-            ),
+                ],
+              ),
+              if (isLoading)
+                Expanded(child: Center(child: CircularProgressIndicator()))
+              else if (bookings.isEmpty)
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      height: 190,
+                      width: 180,
+                      child: Image.asset(
+                        "assets/images/kahtaempty.png",
+                        fit: BoxFit.fill,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      "No queries found yet.",
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Expanded(
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    itemCount: bookings.length + (isLoadingMore ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index == bookings.length) {
+                        return Padding(
+                          padding: const EdgeInsets.all(8.0),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+                      return TravelBookingCard(
+                        booking: bookings[index],
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => TravalchatScreen(
+                                supportId: bookings[index]["id"],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+            ],
           ),
-        ],
-      ),
-
-      bottomNavigationBar: Container(
-        padding: EdgeInsets.symmetric(vertical: 12, horizontal: 18),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black12,
-              blurRadius: 5,
-              spreadRadius: 1,
-              offset: Offset(0, -2),
-            )
-          ],
         ),
-        child: ElevatedButton(
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => TravelPortalScreen()),
-            );
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.orange,
-            padding: EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28.0),
-            ),
-          ),
-          child: Text(
-            "Create Query",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
+        bottomNavigationBar: TravelBottomBar(),
       ),
-
-
     );
   }
 }

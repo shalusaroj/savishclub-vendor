@@ -1,9 +1,13 @@
 import 'dart:convert';
-import 'dart:ffi';
+import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import 'package:savishclub_vendor/view/screens/crossbranding_home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
+import '../../widgets/InputDecoration.dart';
+import '../../widgets/backbutton.dart';
+import '../../widgets/coloors.dart';
+import '../../widgets/sharedContainerDecoration.dart';
 
 class CreateRequestScreen extends StatefulWidget {
   @override
@@ -14,15 +18,12 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   bool _isLoading = true;
   List<dynamic> _products = [];
   List<dynamic> _services = [];
-
   final TextEditingController _couponController = TextEditingController();
   final TextEditingController _maxDiscountController = TextEditingController();
-  final TextEditingController _minOrderController = TextEditingController();
   final TextEditingController _customValueController = TextEditingController();
   final TextEditingController _originalPriceController = TextEditingController();
   final TextEditingController _offerPriceController = TextEditingController();
   final TextEditingController _availblecopunsController = TextEditingController();
-
 
   DateTime? _expiryDate;
   DateTime? _distributionExpiryDate;
@@ -32,8 +33,6 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   String? _selectedProduct;
   double? _discountper;
   double? _disvalue;
-
-
 
   final List<String> _couponTypes = [
     'Discount Coupon',
@@ -48,7 +47,22 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
       initialDate: DateTime.now(),
       firstDate: DateTime.now(),
       lastDate: DateTime(2101),
+      builder: (context, child) {
+        return Theme(
+          data: ThemeData.dark().copyWith(
+            colorScheme: ColorScheme.dark(
+              primary: Colors.orange,      // Header background color & selected date
+              onPrimary: Colors.black,     // Color of text on selected date
+              surface: Colors.grey[900]!,  // Background of the calendar
+              onSurface: Colors.white,     // Text color on calendar
+            ),
+            dialogBackgroundColor: Colors.black,
+          ),
+          child: child!,
+        );
+      },
     );
+
     if (picked != null) {
       setState(() {
         onDatePicked(picked);
@@ -56,38 +70,91 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     }
   }
 
-  InputDecoration _customInputDecoration(String labelText) {
+  InputDecoration _dropdownDecoration(String labelText) {
     return InputDecoration(
       labelText: labelText,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-      contentPadding: EdgeInsets.symmetric(vertical: 10, horizontal: 15),
+      labelStyle: const TextStyle(color: Colors.grey,fontSize: 14),
+      filled: false, // Don't fill here; use container gradient
+      contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFD4AD55), width: 1.5),
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+      ),
     );
   }
 
-  void _sendRequest() {
-    print("Coupon Type: $_selectedCouponType");
-    print("Coupon Code: ${_couponController.text}");
-    print("Max Discount: ${_maxDiscountController.text}");
-    print("Min Order Value: ${_minOrderController.text}");
-    print("Custom Value: ${_customValueController.text}");
-    print("Selected Service: $_selectedService");
-    print("Selected Product: $_selectedProduct");
-    print("Original Price: ${_originalPriceController.text}");
-    print("Offer Price: ${_offerPriceController.text}");
-    print("Expiry Date: ${_expiryDate?.toLocal().toString().split(' ')[0]}");
-  }
-
   Future<void> _requestApproval() async {
+    if (_selectedCouponType == null || _selectedCouponType!.isEmpty) {
+      _showError("Please select a coupon type");
+      return;
+    }
+
+    if (_selectedCouponType == 'Discount Coupon' || _selectedCouponType == 'Cash Coupon') {
+      if (_customValueController.text.isEmpty) {
+        _showError("Please enter a value for the coupon");
+        return;
+      }
+    }
+
+    if (_selectedCouponType == 'Service Coupon') {
+      if (_selectedService == null || _selectedService!.isEmpty) {
+        _showError("Please select a service");
+        return;
+      }
+      if (_originalPriceController.text.isEmpty || _offerPriceController.text.isEmpty) {
+        _showError("Please enter original and offer price");
+        return;
+      }
+    }
+
+    if (_selectedCouponType == 'Product Coupon') {
+      if (_selectedProduct == null || _selectedProduct!.isEmpty) {
+        _showError("Please select a product");
+        return;
+      }
+      if (_originalPriceController.text.isEmpty || _offerPriceController.text.isEmpty) {
+        _showError("Please enter original and offer price");
+        return;
+      }
+    }
+
+    if (_couponController.text.isEmpty) {
+      _showError("Please enter a description");
+      return;
+    }
+
+    if (_availblecopunsController.text.isEmpty) {
+      _showError("Please enter number of available coupons");
+      return;
+    }
+
+    if (_distributionExpiryDate == null) {
+      _showError("Please select distribution expiry date");
+      return;
+    }
+
+    if (_couponsExpiryDate == null) {
+      _showError("Please select coupons expiry date");
+      return;
+    }
+
     setState(() {
       _isLoading = true;
     });
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
     if (vendorId == null || vendorId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
-      );
+      _showError("Vendor ID not found. Please log in again.");
       setState(() {
         _isLoading = false;
       });
@@ -95,6 +162,17 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     }
 
     final url = "https://www.savieshclub.com/restapi/vendor/createCrossBranding.php";
+
+    _disvalue = double.tryParse(_customValueController.text);
+    if (_originalPriceController.text.isNotEmpty && _offerPriceController.text.isNotEmpty) {
+      double originalPrice = double.tryParse(_originalPriceController.text) ?? 0.0;
+      double offerPrice = double.tryParse(_offerPriceController.text) ?? 0.0;
+      if (originalPrice > 0 && offerPrice > 0) {
+        _discountper = ((originalPrice - offerPrice) / originalPrice) * 100;
+      }
+    } else {
+      _discountper = double.tryParse(_maxDiscountController.text) ?? 0.0;
+    }
 
     final body = jsonEncode({
       "created_by": "vendor",
@@ -110,6 +188,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
       "admin_approval_status": "pending"
     });
 
+    print("Request Body: $body");
+
     try {
       final response = await http.post(
         Uri.parse(url),
@@ -117,32 +197,72 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
         body: body,
       );
 
+      print("Response Status Code: ${response.statusCode}");
+      print("Response Body: ${response.body}");
+
       final responseData = jsonDecode(response.body);
       setState(() {
         _isLoading = false;
       });
 
       if (response.statusCode == 200 && responseData['status'] == 'success') {
-        String couponCode = responseData['coupon_code'];
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => CrossBrandingHome(),
-          ),
+        showDialog(
+          context: context,
+          builder: (BuildContext context) {
+            return Theme(
+              data: Theme.of(context).copyWith(
+                dialogBackgroundColor: Colors.black,
+              ),
+              child: AlertDialog(
+                title: Text(
+                  "Success",
+                  style: TextStyle(color: Colors.white),
+                ),
+                content: Text(
+                  "Coupon request submitted successfully for approval!",
+                  style: TextStyle(color: Colors.white70),
+                ),
+                actions: [
+                  TextButton(
+                    child: Text(
+                      "OK",
+                      style: TextStyle(color: Colors.yellow),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).pop(); // Close the dialog
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => CrossBrandingHome(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
         );
+
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to send request. Try again later.')),
-        );
+        _showError("Failed to send request. Try again later.");
       }
     } catch (error) {
       setState(() {
         _isLoading = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('An error occurred. Try again.')),
-      );
+      _showError("An error occurred. Try again.");
+      print("Request Error: $error");
     }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+      ),
+    );
   }
 
   @override
@@ -234,209 +354,444 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, size: 22, color: Colors.white),
-          onPressed: () {
-            Navigator.of(context).pop();
-          },
-        ),
-        title: Text(
-          "Create Request",
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white),
-        ),
-      ),
+      backgroundColor: Colors.black,
       body: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(height: 12,),
-              DropdownButtonFormField<String>(
-                value: _selectedCouponType,
-                items: _couponTypes.map((String type) {
-                  return DropdownMenuItem<String>(
-                    value: type,
-                    child: Text(type),
-                  );
-                }).toList(),
-                onChanged: (String? newValue) {
-                  setState(() {
-                    _selectedCouponType = newValue!;
-                    _selectedService = null;
-                    _selectedProduct = null;
-                    _customValueController.clear();
-                  });
-                },
-                decoration: _customInputDecoration('Select Coupon Type'),
+              SizedBox(height: 60),
+              Row(
+                children: [
+                  BackButtonWidget(),
+                  const SizedBox(width: 77),
+                  const Text(
+                    'Create Request',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFEEB89),
+                      fontSize: 20,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-
-
+              SizedBox(height: 35),
+              Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment(0.5, -1.64),
+                    end: Alignment(0.5, 1.0),
+                    colors: [
+                      AppColors.charcoal,
+                      AppColors.charcoalDark,
+                    ],
+                  ),
+                  border: Border.all(color: Color(0x5BD4AD55), width: 1),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: DropdownSearch<String>(
+                  items: _couponTypes,
+                  selectedItem: _selectedCouponType,
+                  dropdownDecoratorProps: DropDownDecoratorProps(
+                    dropdownSearchDecoration: InputDecoration(
+                      hintText: 'Select Coupon Type',
+                      hintStyle: TextStyle(color: Colors.grey),
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: 16, horizontal: 4),
+                    ),
+                  ),
+                  dropdownBuilder: (context, selectedItem) => Text(
+                    selectedItem ?? 'Select Coupon Type',
+                    style: TextStyle(color: Colors.grey),
+                  ),
+                  popupProps: PopupProps.menu(
+                    showSearchBox: true,
+                    searchFieldProps: TextFieldProps(
+                      decoration: InputDecoration(
+                        hintText: 'Search Here',
+                        hintStyle: TextStyle(color: Colors.white70),
+                        border: OutlineInputBorder(),
+                      ),
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    fit: FlexFit.loose,
+                    constraints: BoxConstraints(maxHeight: 300),
+                    menuProps: MenuProps(
+                      backgroundColor: AppColors.charcoal,
+                    ),
+                    itemBuilder: (context, item, isSelected) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Text(
+                        item,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                  ),
+                  onChanged: (String? newValue) {
+                    setState(() {
+                      _selectedCouponType = newValue!;
+                      _selectedService = null;
+                      _selectedProduct = null;
+                      _customValueController.clear();
+                    });
+                  },
+                ),
+              ),
 
               if (_selectedCouponType == 'Discount Coupon' || _selectedCouponType == 'Cash Coupon') ...[
                 SizedBox(height: 16),
-                TextField(
-                  controller: _customValueController,
-                  keyboardType: TextInputType.number,
-                  decoration: _customInputDecoration(
-                    _selectedCouponType == 'Discount Coupon' ? 'Enter Discount %' : 'Enter Cash Value',
+                Container(
+                  decoration: sharedContainerDecoration(),
+                  child: TextField(
+                    controller: _customValueController,
+                    style: TextStyle(color: Color(0xFF999999)),
+                    keyboardType: TextInputType.number,
+                    decoration: customInputDecoration(
+                      _selectedCouponType == 'Discount Coupon' ? 'Enter Discount %' : 'Enter Cash Value',
+                    ),
                   ),
                 ),
-              ],
-
-              if (_selectedCouponType == 'Service Coupon') ...[
-                SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  value: _selectedService,
-                  items: _services.map((service) {
-                    return DropdownMenuItem<String>(
-                      value: service['servicename'].toString(),
-                      child: Text(service['servicename']),
-                    );
-                  }).toList(),
-                  onChanged: (String? newValue) {
-                    setState(() {
-                      _selectedService = newValue!;
-                    });
-                  },
-                  decoration: _customInputDecoration('Select Service'),
-                ),
-
-                if (_selectedService != null) ...[
-                  SizedBox(height: 16),
-                  TextField(controller: _originalPriceController, decoration: _customInputDecoration('Original Price')),
-                  SizedBox(height: 16),
-                  TextField(controller: _offerPriceController, decoration: _customInputDecoration('Offer Price')),
-                ],
               ],
 
               if (_selectedCouponType == 'Product Coupon') ...[
                 SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  value: _selectedProduct,
-                  items: _products.map((product) {
-                    return DropdownMenuItem<String>(
-                      value: product['product'].toString(),
-                      child: Text(product['product']),
-                    );
-                  }).toList(),
-                  onChanged: (String? newValue) {
-                    setState(() {
-                      _selectedProduct = newValue!;
-                    });
-                  },
-                  decoration: _customInputDecoration('Select Product'),
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment(0.5, -1.64),
+                      end: Alignment(0.5, 1.0),
+                      colors: [
+                        AppColors.charcoal,
+                        AppColors.charcoalDark,
+                      ],
+                    ),
+                    border: Border.all(color: Color(0x5BD4AD55), width: 1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: DropdownSearch<String>(
+                    items: _products.map((product) => product['product'].toString()).toList(),
+                    selectedItem: _selectedProduct,
+                    dropdownDecoratorProps: DropDownDecoratorProps(
+                      dropdownSearchDecoration: InputDecoration(
+                        hintText: 'Select Product',
+                        hintStyle: TextStyle(color: Colors.grey),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(vertical: 16, horizontal: 4),
+                      ),
+                    ),
+                    dropdownBuilder: (context, selectedItem) => Text(
+                      selectedItem ?? 'Select Product',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                    popupProps: PopupProps.menu(
+                      showSearchBox: true,
+                      searchFieldProps: TextFieldProps(
+                        decoration: InputDecoration(
+                          hintText: 'Search product name...',
+                          hintStyle: TextStyle(color: Colors.white70),
+                          border: OutlineInputBorder(),
+                        ),
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      fit: FlexFit.loose,
+                      constraints: BoxConstraints(maxHeight: 300),
+                      menuProps: MenuProps(
+                        backgroundColor: AppColors.charcoal,
+                      ),
+                      itemBuilder: (context, item, isSelected) => Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        child: Text(
+                          item,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                    ),
+                    onChanged: (String? newValue) {
+                      setState(() {
+                        _selectedProduct = newValue!;
+                      });
+                    },
+                  ),
                 ),
-                if (_selectedProduct != null) ...[
-                  SizedBox(height: 16),
-                  TextField(controller: _originalPriceController, decoration: _customInputDecoration('Original Price')),
-                  SizedBox(height: 16),
-                  TextField(controller: _offerPriceController, decoration: _customInputDecoration('Offer Price')),
-                ],
+                if (_selectedProduct != null) ..._buildPriceFields(),
+              ],
 
+              if (_selectedCouponType == 'Service Coupon') ...[
+                SizedBox(height: 16),
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment(0.5, -1.64),
+                      end: Alignment(0.5, 1.0),
+                      colors: [
+                        AppColors.charcoal,
+                        AppColors.charcoalDark,
+                      ],
+                    ),
+                    border: Border.all(color: Color(0x5BD4AD55), width: 1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: DropdownSearch<String>(
+                    items: _services.map((service) => service['servicename'].toString()).toList(),
+                    selectedItem: _selectedService,
+                    dropdownDecoratorProps: DropDownDecoratorProps(
+                      dropdownSearchDecoration: InputDecoration(
+                        hintText: 'Select Service',
+                        hintStyle: TextStyle(color: Colors.grey),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(vertical: 16, horizontal: 4),
+                      ),
+                    ),
+                    dropdownBuilder: (context, selectedItem) => Text(
+                      selectedItem ?? 'Select Service',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                    popupProps: PopupProps.menu(
+                      showSearchBox: true,
+                      searchFieldProps: TextFieldProps(
+                        decoration: InputDecoration(
+                          hintText: 'Search service name...',
+                          hintStyle: TextStyle(color: Colors.white70),
+                          border: OutlineInputBorder(),
+                        ),
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      fit: FlexFit.loose,
+                      constraints: BoxConstraints(maxHeight: 300),
+                      menuProps: MenuProps(
+                        backgroundColor: AppColors.charcoal,
+                      ),
+                      itemBuilder: (context, item, isSelected) => Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        child: Text(
+                          item,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                    ),
+                    onChanged: (String? newValue) {
+                      setState(() {
+                        _selectedService = newValue!;
+                      });
+                    },
+                  ),
+                ),
+                if (_selectedService != null) ..._buildPriceFields(),
               ],
 
               SizedBox(height: 16),
-
-
-              TextField(
-                controller: _couponController,
-                decoration: _customInputDecoration('Enter Description'),
-              ),
-
-
-              SizedBox(height: 16),
-
-
-              TextField(
-                controller: _availblecopunsController,
-                decoration: _customInputDecoration('No. of Available Coupons'),
-              ),
-
-              SizedBox(height: 16),
-              GestureDetector(
-                onTap: () => _pickDate(context, (date) => _distributionExpiryDate = date),
-                child: AbsorbPointer(
-                  child: TextField(
-                    decoration: _customInputDecoration(
-                      'Distribution Expiry Date: ${_distributionExpiryDate != null ? _distributionExpiryDate!.toLocal().toString().split(' ')[0] : "Select Date"}',
-                    ),
+              Container(
+                decoration: sharedContainerDecoration(),
+                child: TextField(
+                  controller: _couponController,
+                  style: TextStyle(color: Color(0xFF999999)),
+                  maxLines: 4, // Increased height
+                  minLines: 3, // Base height (you can increase this too)
+                  decoration: customInputDecoration("Enter Description*").copyWith(
+                    contentPadding: EdgeInsets.symmetric(vertical: 20, horizontal: 12), // Add padding
                   ),
                 ),
               ),
-
               SizedBox(height: 16),
-              GestureDetector(
-                onTap: () => _pickDate(context, (date) {
+              Container(
+                decoration: sharedContainerDecoration(),
+                child: TextField(
+                  controller: _availblecopunsController,
+                  style: TextStyle(color: Color(0xFF999999)),
+                  decoration: customInputDecoration('No. of Available Coupons'),
+                ),
+              ),
+              SizedBox(height: 16),
+              _buildDatePicker(
+                context,
+                label: 'Distribution Expiry Date',
+                date: _distributionExpiryDate,
+                onSelect: (date) => _distributionExpiryDate = date,
+              ),
+              SizedBox(height: 16),
+              _buildDatePicker(
+                context,
+                label: 'Coupons Expiry Date',
+                date: _couponsExpiryDate,
+                onSelect: (date) {
                   setState(() {
                     _couponsExpiryDate = date;
-                    _expiryDate = date; // Assigning _couponsExpiryDate to _expiryDate
+                    _expiryDate = date;
                   });
-                }),
-                child: AbsorbPointer(
-                  child: TextField(
-                    decoration: _customInputDecoration(
-                      'Coupons Expiry Date: ${_couponsExpiryDate != null ? _couponsExpiryDate!.toLocal().toString().split(' ')[0] : "Select Date"}',
-                    ),
-                  ),
-                ),
+                },
               ),
-
               SizedBox(height: 18),
-
-
             ],
           ),
         ),
       ),
 
-      bottomNavigationBar: Padding(
-        padding:  EdgeInsets.all(10.0),
-        child: ElevatedButton(
-          onPressed: () {
-            _disvalue = double.tryParse(_customValueController.text);
-            if (_originalPriceController.text.isNotEmpty && _offerPriceController.text.isNotEmpty) {
-              double originalPrice = double.tryParse(_originalPriceController.text) ?? 0.0;
-              double offerPrice = double.tryParse(_offerPriceController.text) ?? 0.0;
-
-              if (originalPrice > 0 && offerPrice > 0) {
-                _discountper = ((originalPrice - offerPrice) / originalPrice) * 100;
-              }
-            } else {
-              _discountper = double.tryParse(_maxDiscountController.text) ?? 0.0;
-            }
-             _requestApproval();
-             Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => CreateRequestScreen()), // Change NextScreen to your actual screen
-            );
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.black,
-            padding: EdgeInsets.symmetric(vertical: 15),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+      bottomNavigationBar: Container(
+        height: 112,
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 18),
+        decoration: ShapeDecoration(
+          gradient: LinearGradient(
+            begin: Alignment(0.50, -1.64),
+            end: Alignment(0.50, 1.00),
+            colors: [
+              AppColors.charcoal,
+              AppColors.charcoalDark,
+            ],
+          ),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(12),
+              topRight: Radius.circular(12),
             ),
           ),
-
-          child:
-          _isLoading
-              ? CircularProgressIndicator(color: Colors.white)
-              : Text(
-            "Request Approval",
-            style: TextStyle(fontSize: 18, color: Colors.white),
+          shadows: const [
+            BoxShadow(
+              color: Color(0x3F000000),
+              blurRadius: 4,
+              offset: Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Center(
+          child: InkWell(
+            onTap: () {
+              _disvalue = double.tryParse(_customValueController.text);
+              if (_originalPriceController.text.isNotEmpty && _offerPriceController.text.isNotEmpty) {
+                double originalPrice = double.tryParse(_originalPriceController.text) ?? 0.0;
+                double offerPrice = double.tryParse(_offerPriceController.text) ?? 0.0;
+                if (originalPrice > 0 && offerPrice > 0) {
+                  _discountper = ((originalPrice - offerPrice) / originalPrice) * 100;
+                }
+              } else {
+                _discountper = double.tryParse(_maxDiscountController.text) ?? 0.0;
+              }
+              _requestApproval();
+            },
+            child: Container(
+              width: 344,
+              height: 49,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0xFFB27B2B),
+                    Color(0xFFFFEC8A),
+                    Color(0xFFB37C2C),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(80),
+              ),
+              alignment: Alignment.center,
+              child: _isLoading
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text(
+                "Request Approval",
+                style: TextStyle(
+                  color: Color(0xFF545454),
+                  fontSize: 16,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ),
-
-
         ),
       ),
+    );
+  }
 
+// Helper Widgets
 
+  Widget _buildDropdownForm({
+    required String? value,
+    required String hint,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment(0.5, -1.64),
+          end: Alignment(0.5, 1.0),
+          colors: [AppColors.charcoal, AppColors.charcoalDark],
+        ),
+        border: Border.all(color: Color(0x5BD4AD55), width: 1),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: DropdownButtonFormField<String>(
+        value: value,
+        dropdownColor: AppColors.charcoal,
+        style: TextStyle(color: Colors.grey),
+        decoration: InputDecoration(
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: TextStyle(color: Colors.grey),
+          contentPadding: EdgeInsets.symmetric(vertical: 16, horizontal: 4),
+        ),
+        items: items,
+        onChanged: onChanged,
+      ),
+    );
+  }
 
+  List<Widget> _buildPriceFields() {
+    return [
+      SizedBox(height: 16),
+      Container(
+        decoration: sharedContainerDecoration(),
+        child: TextField(
+          controller: _originalPriceController,
+          style: TextStyle(color: Colors.grey),
+          decoration: _dropdownDecoration('Original Price'),
+        ),
+      ),
+      SizedBox(height: 16),
+      Container(
+        decoration: sharedContainerDecoration(),
+        child: TextField(
+          controller: _offerPriceController,
+          style: TextStyle(color: Colors.grey),
+          decoration: _dropdownDecoration('Offer Price'),
+        ),
+      ),
+    ];
+  }
 
-
+  Widget _buildDatePicker(BuildContext context, {
+    required String label,
+    required DateTime? date,
+    required Function(DateTime) onSelect,
+  }) {
+    return GestureDetector(
+      onTap: () => _pickDate(context, onSelect),
+      child: AbsorbPointer(
+        child: Container(
+          decoration: sharedContainerDecoration(),
+          child: TextField(
+            decoration: customInputDecoration(
+              '$label: ${date != null ? date.toLocal().toString().split(' ')[0] : "Select Date"}',
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

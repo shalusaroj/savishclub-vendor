@@ -3,6 +3,10 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../widgets/BalanceCard.dart';
+import '../../widgets/backbutton.dart';
+import '../../widgets/coloors.dart';
+
 class TransactionScreen extends StatefulWidget {
   const TransactionScreen({Key? key}) : super(key: key);
 
@@ -62,112 +66,198 @@ class _TransactionScreenState extends State<TransactionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: _buildAppBar(),
       body: isLoading ? _buildLoading() : _buildTransactionList(),
-      backgroundColor: Colors.white,
+      backgroundColor: Colors.black,
     );
   }
 
-  PreferredSizeWidget _buildAppBar() {
-    return AppBar(
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: Colors.white),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: const Text("Wallet", style: TextStyle(color: Colors.white, fontSize: 18)),
-      centerTitle: true,
-      backgroundColor: Colors.blueGrey[800],
-      elevation: 2.0,
-    );
-  }
 
   Widget _buildLoading() {
     return const Center(child: CircularProgressIndicator(color: Colors.white));
   }
 
   Widget _buildTransactionList() {
-    return Column(
-      children: [
-        _buildSummaryContainer(),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.all(16.0),
-            itemCount: transactions.length,
-            itemBuilder: (context, index) {
-              return _buildTransactionItem(transactions[index]);
-            },
+    return  Padding(
+      padding: const EdgeInsets.only(left: 16.0,right: 16),
+      child: Column(
+        children: [
+
+          SizedBox(height: 60,),
+
+          Row(
+            children: [
+              BackButtonWidget(),
+              SizedBox(width: 77,),
+              Text(
+                'Wallet',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: const Color(0xFFFEEB89) /* head */,
+                  fontSize: 20,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+
+          SizedBox(height: 30,),
+
+
+          _buildSummaryContainer(),
+
+          SizedBox(height: 5,),
+          Expanded(
+            child: ListView.builder(
+              itemCount: transactions.length,
+              itemBuilder: (context, index) {
+                return _buildTransactionItem(transactions[index]);
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildSummaryContainer() {
-    return Container(
-      padding: const EdgeInsets.all(12.0),
-      margin: const EdgeInsets.all(10.0),
-      decoration: BoxDecoration(
-        color: Colors.blueGrey[700],
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        children: [
-          _buildSummaryRow("Total Earned", totalEarned, Colors.green),
-          _buildSummaryRow("Total Refunded", totalRefunded, Colors.red),
-          _buildSummaryRow("Eligible Withdraw", eligibleForWithdrawal, Colors.orange),
-        ],
+    return Padding(
+      padding: const EdgeInsets.only(top: 16.0),
+      child: BalanceCard(
+        balance: "₹${totalEarned.toStringAsFixed(2)}",
+        refundedIcon: Text(
+          '₹${totalRefunded.toStringAsFixed(2)}',
+          style: const TextStyle(
+            color: Colors.orangeAccent,
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        withdrawIcon: Text(
+          '₹${eligibleForWithdrawal.toStringAsFixed(2)}',
+          style: const TextStyle(
+            color: Colors.greenAccent,
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildSummaryRow(String title, double amount, Color color) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.white)),
-          Text("₹$amount", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
-        ],
-      ),
-    );
-  }
 
   Widget _buildTransactionItem(dynamic transaction) {
-    Color cardColor = transaction['transaction_type'].toString().trim().toLowerCase() == "purchase"
-        ? Colors.green
-        : Colors.red;
-
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        color: cardColor,
-
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text("Transaction ID: ${transaction['transaction_id']}",
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white)),
-                Icon(
-                  transaction['transaction_type'] == "Credit" ? Icons.arrow_upward : Icons.arrow_downward,
-                  color: transaction['transaction_type'] == "Credit" ? Colors.white : Colors.white,
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              SizedBox(height: 3,),
+              RichText(
+                text: TextSpan(
+                  children: [
+                    const TextSpan(
+                      text: 'Transaction ID: ',
+                      style: TextStyle(
+                        color: const Color(0xFFE6E6E6) /* white */,
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    TextSpan(
+                      text: transaction['transaction_id'],
+                      style: TextStyle(
+                        color: const Color(0xFF999999) /* light-grey */,
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const Divider(color: Colors.white38),
-            _buildDetailRow("Order ID", transaction["reference_id"] ?? "N/A"),
-            _buildDetailRow("Transaction Type", transaction["transaction_type"] ?? "N/A"),
-            _buildDetailRow("Created At", transaction["created_at"] ?? "N/A"),
-          ],
-        ),
+              ),
+      
+              Text(
+                transaction["created_at"] ?? "N/A",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: const Color(0xFF999999) /* light-grey */,
+                  fontSize: 12,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+      
+      
+            ],
+          ),
+          SizedBox(height: 5,),
+          const Divider(color:Color(0x5BD3A94A),thickness: 1.5,),
+          SizedBox(height: 5,),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildDetailRow(
+                  "Order ID",
+                  transaction["reference_id"] ?? "N/A",
+                ),
+              ),
+              const SizedBox(width: 8), // spacing between elements
+              Container(
+                width: 80,
+                height: 25,
+                decoration: ShapeDecoration(
+                  color: const Color(0x5BD4AD55),
+                  shape: RoundedRectangleBorder(
+                    side: BorderSide(
+                      width: 1,
+                      color: const Color(0x5BD4AD55),
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'Coupon used',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 5,),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                  child: _buildDetailRow("Transaction Type", transaction["transaction_type"] ?? "N/A")),
+              Text(
+                '+500',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: const Color(0xFF999999),
+                  fontSize: 16,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 5,),
+          const Divider(color:Color(0x5BD3A94A),thickness: 1.5,),
+          SizedBox(height: 5,),
+      
+      
+        ],
       ),
     );
   }
