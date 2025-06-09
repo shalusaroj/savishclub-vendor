@@ -4,6 +4,7 @@ import '../view/screens/anaylisreport.dart';
 import '../view/screens/content_center.dart';
 import '../view/screens/crossbranding_home.dart';
 import '../view/screens/financial_list.dart';
+import '../view/screens/groups.dart';
 import '../view/screens/khata_book_screen.dart';
 import '../view/screens/product_service_list.dart';
 import '../view/screens/traval_list.dart';
@@ -41,7 +42,7 @@ class InfoRow extends StatelessWidget {
               extraNote: '100', // This is the new optional field
               subtitle: "Total product",
               onTap: () {
-                Navigator.push(context, MaterialPageRoute(builder: (context) => ProductServiceListScreen()));
+                Navigator.push(context, MaterialPageRoute(builder: (context) => GroupsPage()));
               },
             ),
           ],

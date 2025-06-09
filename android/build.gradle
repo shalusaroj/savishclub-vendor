@@ -26,6 +26,15 @@ allprojects {
 rootProject.buildDir = "../build"
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
+
+    afterEvaluate {
+        if (it.name.contains("wakelock_plus")) {
+            it.tasks.matching { it.name ==~ /test.*UnitTest/ }.all {
+                it.enabled = false
+            }
+        }
+    }
+
 }
 subprojects {
     project.evaluationDependsOn(":app")

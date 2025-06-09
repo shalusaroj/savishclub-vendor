@@ -7,7 +7,6 @@ import 'package:savishclub_vendor/view/screens/upload_document.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
-import 'product_service_list.dart';
 
 class AddServicesScreen extends StatefulWidget {
   final int? serviceId;
@@ -36,21 +35,29 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
   final TextEditingController _locationController = TextEditingController();
 
   List<String> uploadedImageUrls = [];  // List to store multiple image URLs
-
+  String? _selectedGroup;
+  String? _selectedGroupName;
+  List<Map<String, dynamic>> _groups = [];
 
   bool isLoading = false;
   String uploadedImageUrl = '';
   Map<String, dynamic>? serviceData;
+  String? _selectedStockStatus = 'Active';
 
   String? _selectedLocation;
+  bool _hasAttributes = false;
+  List<Map<String, dynamic>> _attributes = [];
 
   List<dynamic> _selectedImages = [];
   File? _selectedImage;
+  String? _categoryId;
+  String? _subcategoryId;
   String? _selectedCategory;
   String? _selectedSubcategory;
   String? _selectedCategoryName;
   List<Map<String, dynamic>> _categories = [];
   List<Map<String, dynamic>> _subcategories = [];
+  bool _isButtonDisabled = false;
 
 
 
@@ -59,19 +66,17 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     super.initState();
     print("Received product ID: ${widget.serviceId}");
     print("All Uploaded Images: $uploadedImageUrls");
-
     fetchServiceData();
     _fetchVendorCategory();
-
-
+    fetchGroupData();
   }
 
   Future<void> _fetchVendorCategory() async {
-
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
-    String apiUrl = 'https://www.savieshclub.com/restapi/vendor/getVendorCategory.php?id=$vendorId';
+    String apiUrl =
+        'https://www.savieshclub.com/restapi/vendor/getVendorCategory.php?id=$vendorId';
 
     try {
       final response = await http.get(
@@ -84,7 +89,8 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       if (response.statusCode == 200) {
         final Map<String, dynamic> responseData = json.decode(response.body);
 
-        if (responseData['status'] == 'success' && responseData['data'] != null) {
+        if (responseData['status'] == 'success' &&
+            responseData['data'] != null) {
           setState(() {
             _selectedCategory = responseData['data']['category'];
             _selectedSubcategory = responseData['data']['subcategory'];
@@ -109,6 +115,46 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     }
   }
 
+  Future<void> fetchGroupData() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? vendorId = prefs.getString('vendor_id');
+
+    final url = Uri.parse(
+        'https://www.savieshclub.com/restapi/vendor/getGroupBySubcat.php?vendorid=$vendorId');
+
+    print('requested GroupUrl $url');
+
+    try {
+      final response = await http.get(url);
+      print("Response Status Code: ${response.statusCode}");
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        print("Response Body Group: $data");
+
+        if (data['groups'] != null) {
+          setState(() {
+            _selectedCategory = data['selectedCategory'];
+            _selectedSubcategory = data['selectedSubCategory'];
+            _categoryId = data['catid'] != null
+                ? data['catid'].toString()
+                : ''; // Ensure it's not null
+            _subcategoryId =
+            data['subcatid'] != null ? data['subcatid'].toString() : '';
+            _groups = List<Map<String, dynamic>>.from(data['groups']);
+          });
+
+          print("✅ Category ID Loaded: $_categoryId");
+          print("✅ Subcategory ID Loaded: $_subcategoryId");
+        }
+      } else {
+        print("❌ Failed to fetch groups: ${response.statusCode}");
+      }
+    } catch (e) {
+      print("❌ Error fetching groups: $e");
+    }
+  }
+
   Future<void> _pickImage(ImageSource source) async {
     final pickedFile = await ImagePicker().pickImage(source: source);
     if (pickedFile != null) {
@@ -120,31 +166,49 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
   }
 
   Future<void> updateServices() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? vendorId = prefs.getString('vendor_id');
     final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/editService.php';
 
     List<Map<String, String>> mediaList = uploadedImageUrls.map((imageUrl) {
       return {
-        "media_type": "image",
-        "media_url": imageUrl,
-        "thumbnail_url": imageUrl, // Adjust if you have separate thumbnails
+        "type": "image",
+        "url": imageUrl,
+        "thumbnail": imageUrl, // Replace if you have real thumbnails
       };
     }).toList();
 
+    String firstImageUrl = mediaList.isNotEmpty ? mediaList[0]["url"] ?? "" : "";
+    String stockStatus = '';
+    if(_selectedStockStatus == "Active")
+      {
+        stockStatus = 'yes';
+      }else{
+      stockStatus= 'no';
+    }
+    print('firstImageUrl:$firstImageUrl');
     final Map<String, dynamic> requestData = {
-      "id": widget.serviceId,
+      "id": widget.serviceId, // Remove this line if inserting a new service // Replace with actual shop ID
+      "vendorid": vendorId, // Replace with actual vendor ID
       "servicename": _serviceNameController.text,
-      "r_price": _RpriceController.text,
-      "d_price": _SpriceController.text,
+      "r_price": double.tryParse(_RpriceController.text) ?? 0.0,
+      "d_price": double.tryParse(_SpriceController.text) ?? 0.0,
       "quantity": _stockNumbController.text,
       "content1": _servicesubController.text,
       "content2": _serviceContentController.text,
-      "image": "", // Keeping it empty since images are now in "media"
-      "category": "Service",
-      "status": _statusController.text,
-      "servsubcategory": _selectedSubcategory,
-      "servcategory": _selectedCategoryName,
+      "image": firstImageUrl, // You can omit or keep it blank if using `media`
+      "category": _selectedCategory,
+      "status": stockStatus,
+      "subcategory": _selectedSubcategory,
+      "servcategory": _selectedCategory,
       "location": _selectedLocation,
-      "media": mediaList, // Uses uploadedImageUrls here
+      "catid": _categoryId, // Replace with selected cat ID
+      "subcatid": _subcategoryId, // Replace with selected subcat ID
+      "groupId": _selectedGroup,
+      "groupName": _selectedGroupName,
+      "hasattributes": _hasAttributes,
+      "media": mediaList,
+      "attributes": _attributes,
     };
 
     print("Request Body (updateService): ${json.encode(requestData)}");
@@ -154,9 +218,14 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     });
 
     try {
-      final response = await http.put(
+      final response = await http.post( // Use POST for insert or update
         Uri.parse(apiUrl),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
         body: json.encode(requestData),
       );
 
@@ -164,16 +233,41 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       print('Response Body: ${response.body}');
 
       if (response.statusCode == 200) {
-        print('Service updated successfully!');
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => ProductServiceListScreen()),
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (BuildContext context) {
+            return AlertDialog(
+              backgroundColor: Colors.black, // 👈 Black background
+              title: const Text(
+                'Success',
+                style: TextStyle(color: Colors.white), // 👈 White title
+              ),
+              content: const Text(
+                'Service added successfully',
+                style: TextStyle(color: Colors.white70), // 👈 Light content text
+              ),
+              actions: <Widget>[
+                TextButton(
+                  child: const Text(
+                    'OK',
+                    style: TextStyle(color: Colors.amber), // 👈 Optional: button color
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    Navigator.of(context).pop(true); // Pop again with true
+                  },
+                ),
+              ],
+            );
+          },
         );
+
       } else {
-        print('Failed to update service. Status Code: ${response.statusCode}');
+        print('Failed to save service. Status Code: ${response.statusCode}');
       }
     } catch (error) {
-      print('Error updating service: $error');
+      print('Error saving service: $error');
     } finally {
       setState(() {
         isLoading = false;
@@ -181,95 +275,23 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     }
   }
 
-  Future<void> _addService() async {
-    final url = 'https://www.savieshclub.com/restapi/vendor/addService.php';
-
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? vendorId = prefs.getString('vendor_id');
-
-    print('Retrieved Vendor ID from SharedPreferences: $vendorId');
-
-    if (vendorId == null || vendorId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
-      );
-      return;
-    }
-
-
-
+  Future<void> fetchServiceData() async {
+    final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/getServiceById.php?serviceid=${widget.serviceId}';
 
     setState(() {
       isLoading = true;
     });
 
-    List<Map<String, String>> mediaList = uploadedImageUrls.map((imageUrl) {
-      return {
-        "media_url": imageUrl,
-        "thumbnail_url": imageUrl,
-        "media_type": "image",
-      };
-    }).toList();
-
-    final data = {
-      "vendorid": vendorId,
-      "servicename": _serviceNameController.text,
-      "r_price": _RpriceController.text,
-      "d_price": _SpriceController.text,
-      "quantity": _stockNumbController.text,
-      "content1": _servicesubController.text,
-      "content2": _serviceContentController.text,
-      "image": "", // Images are stored in "media"
-      "category": "Service",
-      "status": _statusController.text,
-      "servsubcategory": _selectedCategory,
-      "servcategory": _selectedSubcategory,
-      "location": _selectedLocation,
-      "media": mediaList,
-    };
-
-    print("Request Body (addService): ${jsonEncode(data)}");
-
-    final response = await http.post(
-      Uri.parse(url),
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode(data),
-    );
-
-    setState(() {
-      isLoading = false;
-    });
-
-    print('Response Status Code: ${response.statusCode}');
-    print('Response Body Sevice: ${response.body}');
-
-    if (response.statusCode == 200) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Service added successfully!')),
-      );
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (context) => ProductServiceListScreen()),
-      );
-    } else {
-      print('Failed to add service: ${response.statusCode}');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to add service!')),
-      );
-    }
-  }
-
-  Future<void> fetchServiceData() async {
-    final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/getServiceById.php?serviceid=${widget.serviceId}';
-
-    setState(() {
-      isLoading = true; // Show loader when fetching data
-    });
-
     try {
-      final response = await http.get(Uri.parse(apiUrl));
+      final response = await http.get(
+        Uri.parse(apiUrl),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
 
       if (response.statusCode == 200) {
         setState(() {
@@ -281,13 +303,11 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
         if (serviceData != null) {
           var service = serviceData!['data'];
 
-
-
           _serviceNameController.text = service['servicename'] ?? '';
           _servicesubController.text = service['content1'] ?? '';
           _serviceContentController.text = service['content2'] ?? '';
           _categoryController.text = service['category'] ?? '';
-          _subcategoryController.text = service['Subcategory'] ?? '';
+          _subcategoryController.text = service['subcategory'] ?? '';
           _statusController.text = service['status'] ?? '';
           _selectedLocation = service['location'] ?? '';
           _RpriceController.text = service['r_price'].toString() ?? '';
@@ -295,29 +315,48 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           _servicecategoryController.text = service['servcategory'] ?? '';
           _stockNumbController.text = service['quantity'].toString() ?? '';
 
-          // Store all image URLs in _selectedImages list
+          // Image list
           if (service['media'] != null && service['media'].isNotEmpty) {
             setState(() {
-              uploadedImageUrls = service['media']
-                  .map<String>((media) => media['media_url'].toString())
-                  .toList();
+              uploadedImageUrls = List<String>.from(
+                service['media'].map((media) => media['media_url'].toString()),
+              );
             });
-            print("Product Image URLs: $uploadedImageUrls");
+            print("Service Image URLs: $uploadedImageUrls");
+          }
 
+          // Attributes
+          final attributesData = service['attributes'];
+          if (attributesData != null && attributesData is List && attributesData.isNotEmpty) {
+            _hasAttributes = true;
+            _attributes = List<Map<String, dynamic>>.from(
+              attributesData.map((attr) => {
+                'name': attr['attribute_name'] ?? '',
+                'value': attr['attribute_value'] ?? '',
+                'price': attr['price']?.toString() ?? '',
+                'unit': attr['unit'] ?? '',
+                'description': attr['attribute_description'] ?? '',
+                'image': attr['attribute_image'], // Optional, if you handle it
+                'sort_order': attr['sort_order'], // Optional
+              }),
+            );
+          } else {
+            _hasAttributes = false;
+            _attributes = [];
           }
         }
 
         setState(() {
-          isLoading = false; // Stop the loader after processing data
+          isLoading = false;
         });
       } else {
-        print('Failed to load product data. Status Code: ${response.statusCode}');
+        print('Failed to load service data. Status Code: ${response.statusCode}');
         setState(() {
           isLoading = false;
         });
       }
     } catch (error) {
-      print('Error fetching product data: $error');
+      print('Error fetching service data: $error');
       setState(() {
         isLoading = false;
       });
@@ -420,12 +459,9 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
 
               Container(
                 child: SingleChildScrollView(
-                  child: SizedBox(
-                    height: MediaQuery.of(context).size.height+100, // Adjust height dynamically
-                    width: double.infinity,
                     child: _buildServiceUI(),
                   ),
-                ),
+
               ),
             ],
           ),
@@ -456,35 +492,55 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
             padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12),
             child: Column(
               children: [
-                Container(
-                  height: 49,
-                  width: double.infinity,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(36),
-                    gradient: const LinearGradient(
-                      colors: [
-                        Color(0xFFB27B2B),
-                        Color(0xFFFFEC8A),
-                        Color(0xFFB37C2C),
-                      ],
+                GestureDetector(
+                  onTap:_isButtonDisabled ? null : () async { // Disable if _isButtonDisabled is true
+                    setState(() {
+                      _isButtonDisabled = true; // Disable the button immediately
+                    });
+
+                    try {
+                      updateServices();
+                    } catch (e) {
+                      print('Error: $e');
+                      // Optionally show an error message
+                    } finally {
+                      // Re-enable the button after the operation completes (or fails)
+                      setState(() {
+                        _isButtonDisabled = false;
+                      });
+                    }
+                  },
+                  child: Container(
+                    height: 49,
+                    width: double.infinity,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(36),
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFFB27B2B),
+                          Color(0xFFFFEC8A),
+                          Color(0xFFB37C2C),
+                        ],
+                      ),
                     ),
-                  ),
-                  child: FittedBox(
-                    child: Text(
-                      widget.serviceId != null ? 'Update Service' : 'Add Service',
-                      style: const TextStyle(
-                        color: Color(0xFF545454),
-                        fontSize: 16,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w600,
+                    child: FittedBox(
+                      child: Text(
+                        widget.serviceId != null ? 'Update Service' : 'Add Service',
+                        style: const TextStyle(
+                          color: Color(0xFF545454),
+                          fontSize: 16,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ],
             ),
-          ),
+          )
+
         ),
 
     );
@@ -610,7 +666,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          ..._selectedImages.map((imagePath) {
+                          ...uploadedImageUrls.map((imagePath) {
                             return Padding(
                               padding: const EdgeInsets.only(right: 6.0),
                               child: Container(
@@ -689,8 +745,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           child: TextField(
             controller: _serviceNameController,
             style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
-
-            decoration: InputDecoration.collapsed(hintText: 'Enter Product Name'),
+            decoration: InputDecoration(hintText: 'Enter Product Name',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
           ),
         ),
 
@@ -701,7 +756,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           child: TextField(
             controller: _servicesubController,
             style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
-            decoration: InputDecoration.collapsed(hintText: 'Enter Service subheading'),
+            decoration: InputDecoration(hintText: 'Enter Service subheading',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
           ),
         ),
 
@@ -710,7 +765,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           child: TextField(
             controller: _serviceContentController,
             style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
-            decoration: InputDecoration.collapsed(hintText: 'Enter services Content'),
+            decoration: InputDecoration(hintText: 'Enter services Content',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
             maxLines: 3,
           ),
         ),
@@ -726,7 +781,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                   controller: _SpriceController,
                   style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
                   keyboardType: TextInputType.number,
-                  decoration: InputDecoration.collapsed(hintText: 'RPrice'),
+                  decoration: InputDecoration(hintText: 'RPrice',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
                 ),
               ),
             ),
@@ -738,7 +793,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                   controller: _RpriceController,
                   style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
                   keyboardType: TextInputType.number,
-                  decoration: InputDecoration.collapsed(hintText: 'DPrice'),
+                  decoration: InputDecoration(hintText: 'DPrice',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
                 ),
               ),
             ),
@@ -752,7 +807,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
             value: _selectedCategory,
             style: TextStyle(color: Color(0xFF999999)), // Selected value color
             dropdownColor: AppColors.charcoalDark, // Optional: dropdown background theme
-            decoration: InputDecoration.collapsed(hintText: ''), // Remove default decoration
+            decoration: InputDecoration(hintText: '',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),), // Remove default decoration
             items: _selectedCategory != null
                 ? [
               DropdownMenuItem<String>(
@@ -780,7 +835,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
             value: _selectedSubcategory,
             style: TextStyle(color: Color(0xFF999999)),
             dropdownColor: AppColors.charcoalDark,
-            decoration: InputDecoration.collapsed(hintText: ''), // Matches theme
+            decoration: InputDecoration(hintText: '',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),), // Matches theme
             items: _selectedSubcategory != null
                 ? [
               DropdownMenuItem<String>(
@@ -801,31 +856,80 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
         ),
 
         SizedBox(height: 16),
+        buildThemedContainer(
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: _selectedGroup,
+              style: const TextStyle(color: Colors.white), // 👈 Selected text color
+              dropdownColor: Colors.black, // 👈 Background color of dropdown list
+              onChanged: (String? newValue) {
+                setState(() {
+                  _selectedGroup = newValue;
+                  _selectedGroupName = _groups.firstWhere(
+                        (group) => group['id'].toString() == _selectedGroup,
+                  )?['groupName'];
+                });
+              },
+              hint: const Text(
+                'Select Group',
+                style: TextStyle(color: Colors.white70),
+              ),
+              items: _groups.map((group) {
+                return DropdownMenuItem<String>(
+                  value: group['id'].toString(),
+                  child: Text(
+                    group['groupName'],
+                    style: const TextStyle(color: Colors.white), // 👈 Menu item text color
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+
+        SizedBox(height: 16),
 
         buildThemedContainer(
-          child: DropdownButtonFormField<String>(
-            value: _statusController.text.isNotEmpty ? _statusController.text : null,
-            style: const TextStyle(color: Colors.white), // 👈 Selected item text
-            dropdownColor: Colors.black,                 // 👈 Dropdown list background
-            decoration: const InputDecoration.collapsed(hintText: ''),
-            items: ['Active', 'Inactive'].map((String status) {
-              return DropdownMenuItem<String>(
-                value: status,
-                child: Text(
-                  status,
-                  style: const TextStyle(color: Colors.white), // 👈 Dropdown item text
+          height: 80,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text(
+                'Stock Status',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
                 ),
-              );
-            }).toList(),
-            onChanged: (newValue) {
-              setState(() {
-                _statusController.text = newValue!;
-              });
-            },
-            hint: const Text(
-              'Status',
-              style: TextStyle(color: Colors.white70), // 👈 Hint text
-            ),
+              ),
+              DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _selectedStockStatus,
+                  style: const TextStyle(color: Colors.white),
+                  dropdownColor: Colors.black,
+                  isExpanded: true,
+                  // 👈 Ensures it fills width inside container
+                  onChanged: (String? newValue) {
+                    setState(() {
+                      _selectedStockStatus = newValue!;
+                    });
+                  },
+                  hint: const Text(
+                    'In Stock or Not',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                  items: ['Active', 'Inactive'].map((value) {
+                    return DropdownMenuItem<String>(
+                      value: value,
+                      child: Text(
+                        value,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
           ),
         ),
 
@@ -837,7 +941,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           child: TextField(
             controller: _stockNumbController,
             style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
-            decoration: InputDecoration.collapsed(hintText: 'Quantity'),
+            decoration: InputDecoration(hintText: 'Quantity',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
             maxLines: 1,
           ),
         ),
@@ -870,11 +974,188 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           ),
         ),
 
-
-
-    SizedBox(height: 13),
+        SizedBox(height: 16),
+        SwitchListTile(
+          title: Text("Has Attributes?", style: TextStyle(color: Colors.white)),
+          value: _hasAttributes,
+          activeColor: Color(0xFF754705),
+          onChanged: (val) {
+            setState(() {
+              _hasAttributes = val;
+              if (_attributes.isEmpty && val) {
+                _attributes.add(_createEmptyAttribute());
+              }
+            });
+          },
+        ),
+        if (_hasAttributes)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ..._attributes.asMap().entries.map((entry) {
+                int index = entry.key;
+                Map<String, dynamic> attr = entry.value;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: buildThemedContainer(
+                            child: TextField(
+                              controller: TextEditingController(text: attr['name']),
+                              onChanged: (val) => attr['name'] = val,
+                              style: TextStyle(color: Color(0xFF999999)),
+                              decoration: InputDecoration(
+                                hintText: 'Name',
+                                border: InputBorder.none,
+                                contentPadding:
+                                EdgeInsets.symmetric(vertical: 16),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: buildThemedContainer(
+                            child: TextField(
+                              controller: TextEditingController(text: attr['value']),
+                              onChanged: (val) => attr['value'] = val,
+                              style: TextStyle(color: Color(0xFF999999)),
+                              decoration: InputDecoration(
+                                hintText: 'Value',
+                                border: InputBorder.none,
+                                contentPadding:
+                                EdgeInsets.symmetric(vertical: 16),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: buildThemedContainer(
+                            child: TextField(
+                              controller: TextEditingController(text: attr['price']),
+                              onChanged: (val) => attr['price'] = val,
+                              keyboardType: TextInputType.number,
+                              style: TextStyle(color: Color(0xFF999999)),
+                              decoration: InputDecoration(
+                                hintText: 'Price',
+                                border: InputBorder.none,
+                                contentPadding:
+                                EdgeInsets.symmetric(vertical: 16),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: buildThemedContainer(
+                            child: TextField(
+                              controller: TextEditingController(text: attr['unit']),
+                              onChanged: (val) => attr['unit'] = val,
+                              keyboardType: TextInputType.number,
+                              style: TextStyle(color: Color(0xFF999999)),
+                              decoration: InputDecoration(
+                                hintText: 'Stock',
+                                border: InputBorder.none,
+                                contentPadding:
+                                EdgeInsets.symmetric(vertical: 16),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: buildThemedContainer(
+                            child: TextField(
+                              controller: TextEditingController(text: attr['description']),
+                              onChanged: (val) => attr['description'] = val,
+                              style: TextStyle(color: Color(0xFF999999)),
+                              decoration: InputDecoration(
+                                hintText: 'Description',
+                                border: InputBorder.none,
+                                contentPadding:
+                                EdgeInsets.symmetric(vertical: 16),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 16),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _attributes.removeAt(index);
+                          });
+                        },
+                        icon: Icon(Icons.delete, color: Colors.red),
+                        label:
+                        Text("Remove", style: TextStyle(color: Colors.red)),
+                      ),
+                    ),
+                    Divider(color: Colors.white24),
+                  ],
+                );
+              }).toList(),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _attributes.add(_createEmptyAttribute());
+                    });
+                  },
+                  icon: Icon(Icons.add, color: Colors.white),
+                  // Icon color
+                  label: Text("Add Attribute",
+                      style: TextStyle(color: Colors.white)),
+                  // Text color
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Color(0xFF987E59), // Background color
+                    foregroundColor: Colors.white, // Splash + focus color
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        SizedBox(height: 16),
 
       ],
     );
+  }
+  Map<String, dynamic> _createEmptyAttribute() {
+    return {
+      'name': '',
+      'value': '',
+      'price': '',
+      'unit': '',
+      'description': '',
+
+
+    };
   }
 }

@@ -203,6 +203,7 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
               // Conditionally show billing section
               if (searchResults.isNotEmpty)
                 _buildBillingSection(),
+              SizedBox(height: 6,),
 
             ],
           ),
@@ -510,9 +511,9 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
     return Row(
       children: [
         _buildTextField(items[index]["nameController"], "Item Name", flex: 3),
-        const SizedBox(width: 10),
+        const SizedBox(width: 6),
         _buildQuantityField(index),
-        const SizedBox(width: 10),
+        const SizedBox(width: 6),
         _buildTextField(items[index]["amount"], "Amount", flex: 2),
       ],
     );

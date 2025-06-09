@@ -9,20 +9,14 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:savishclub_vendor/view/screens/Home_screen.dart';
 import 'package:savishclub_vendor/view/screens/add_services.dart';
 import 'package:savishclub_vendor/view/screens/dashbord.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:typed_data';
 import 'package:flutter/rendering.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:open_file/open_file.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'dart:ui' as ui;
-
-
-
 import 'addproducts_screen.dart';
 
 class ProductServiceListScreen extends StatefulWidget {

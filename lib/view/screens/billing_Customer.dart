@@ -12,6 +12,7 @@ import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/sharedContainerDecoration.dart';
 import '../../widgets/state_city_selector.dart';
+import 'Billing_screen.dart';
 
 
 class BillingCustomerScreen extends StatefulWidget {
@@ -248,7 +249,10 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
       final Map<String, dynamic> responseData = jsonDecode(response.body);
 
       if (response.statusCode == 200 && responseData["status"] == "success") {
-        _showPaymentDialog(); // ✅ Success
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => BillingScreen()),
+        );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -376,132 +380,6 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
   }
 
 
-  void _showPaymentDialog() {
-    String? _selectedPaymentMode;
-    TextEditingController _couponCodeController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return Dialog(
-          backgroundColor: Colors.transparent, // Transparent to allow gradient
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFF1F1F1F), // dark gray top
-                  Color(0xFF2C2C2C), // darker gray bottom
-                ],
-              ),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  "Payment & Coupon",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Payment Mode Dropdown
-                DropdownButtonFormField<String>(
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.black.withOpacity(0.2),
-                    labelText: "Select Payment Mode",
-                    labelStyle: const TextStyle(color: Colors.white70),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.white24),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  dropdownColor: Colors.black87,
-                  iconEnabledColor: Colors.white70,
-                  value: _selectedPaymentMode,
-                  style: const TextStyle(color: Colors.white),
-                  items: const [
-                    DropdownMenuItem(value: "Cash", child: Text("Cash")),
-                    DropdownMenuItem(value: "Card", child: Text("Card")),
-                    DropdownMenuItem(value: "UPI", child: Text("UPI")),
-                    DropdownMenuItem(value: "Bank Transfer", child: Text("Bank Transfer")),
-                  ],
-                  onChanged: (value) {
-                    _selectedPaymentMode = value;
-                  },
-                ),
-                const SizedBox(height: 12),
-
-                // Coupon Code TextField
-                TextField(
-                  controller: _couponCodeController,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.black.withOpacity(0.2),
-                    labelText: "Enter Coupon Code",
-                    labelStyle: const TextStyle(color: Colors.white70),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.white24),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Buttons
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton(
-                      child: const Text("Cancel", style: TextStyle(color: Color(0xFFB37C2C))),
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                      },
-                    ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                        backgroundColor: Color(0xFFB37C2C),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: const Text("Confirm Order", style: TextStyle(color: Colors.black)),
-                      onPressed: () async {
-                        String paymentMode = _selectedPaymentMode ?? "Not Selected";
-                        String couponCode = _couponCodeController.text;
-                        Navigator.of(context).pop();
-
-                        await _createOrder(paymentMode: paymentMode, couponCode: couponCode);
-
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(builder: (context) => MyOrder()),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
 
   Widget _buildDarkGenderOption(String gender) {
     final bool isSelected = _selectedGender == gender;
