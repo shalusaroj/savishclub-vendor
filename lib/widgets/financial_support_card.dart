@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:savishclub_vendor/view/screens/Finacial_Chat_screen.dart';
-
 import 'ChatWithSupportButton.dart';
 import 'coloors.dart';
 
@@ -11,6 +10,28 @@ class FinancialSupportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Color _getStatusColor(String status) {
+      switch (status.toLowerCase()) {
+        case 'approved':
+          return Colors.green;
+        case 'rejected':
+          return Colors.red;
+        case 'in progress':
+          return Colors.blue;
+        case 'pending':
+          return const Color(0xFFD4AD55);
+        default:
+          return Colors.grey; // fallback color for unknown/missing status
+      }
+    }
+
+    // Safely get status
+    final rawStatus = query["status"];
+    final status = (rawStatus == null || rawStatus.toString().trim().isEmpty)
+        ? "No Status"
+        : rawStatus.toString();
+    final statusColor = _getStatusColor(status);
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Container(
@@ -20,7 +41,7 @@ class FinancialSupportCard extends StatelessWidget {
             end: Alignment(0.50, 1.00),
             colors: [
               AppColors.charcoal,
-              const Color(0x19676767)
+              const Color(0x19676767),
             ],
           ),
           shape: RoundedRectangleBorder(
@@ -30,7 +51,6 @@ class FinancialSupportCard extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(14),
           ),
-
         ),
         child: Padding(
           padding: const EdgeInsets.all(16.0),
@@ -39,7 +59,7 @@ class FinancialSupportCard extends StatelessWidget {
             children: [
               Text(
                 query["support_type"] ?? "No Title",
-                style: TextStyle(
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
                   fontFamily: 'Urbanist',
@@ -48,36 +68,37 @@ class FinancialSupportCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Row(
-                mainAxisAlignment: MainAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    width: 84,
-                    height: 26,
                     alignment: Alignment.center,
                     decoration: ShapeDecoration(
                       shape: RoundedRectangleBorder(
-                        side: const BorderSide(
+                        side: BorderSide(
                           width: 1,
-                          color: Color(0xFFD4AD55),
+                          color: statusColor,
                         ),
                         borderRadius: BorderRadius.circular(18),
                       ),
                     ),
-                    child: Text(
-                      query["status"] ?? "Unknown",
-                      style: const TextStyle(
-                        color: Color(0xFFD4AD55),
-                        fontSize: 14,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w500,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6.0),
+                      child: Text(
+                        status,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
-                  SizedBox(width: 5,),
+                  const SizedBox(width: 5),
                   Text(
                     "${query["created_at"] ?? "N/A"}",
-                    style: TextStyle(
-                      color: const Color(0xFF999999) /* light-grey */,
+                    style: const TextStyle(
+                      color: Color(0xFF999999),
                       fontSize: 12,
                       fontFamily: 'Urbanist',
                       fontWeight: FontWeight.w500,
@@ -85,17 +106,14 @@ class FinancialSupportCard extends StatelessWidget {
                   ),
                 ],
               ),
-
               const SizedBox(height: 8),
-
-
               RichText(
                 text: TextSpan(
                   children: [
                     const TextSpan(
                       text: "Description: ",
                       style: TextStyle(
-                        color: const Color(0xFFE6E6E6) /* white */,
+                        color: Color(0xFFE6E6E6),
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w700,
@@ -103,8 +121,8 @@ class FinancialSupportCard extends StatelessWidget {
                     ),
                     TextSpan(
                       text: query["description"] ?? "No Description",
-                      style: TextStyle(
-                        color: const Color(0xFF999999) /* light-grey */,
+                      style: const TextStyle(
+                        color: Color(0xFF999999),
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w500,
@@ -113,23 +131,18 @@ class FinancialSupportCard extends StatelessWidget {
                   ],
                 ),
               ),
-
-              SizedBox(height: 10,),
-
+              const SizedBox(height: 10),
               ChatWithSupportButton(
                 onPressed: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => FinacialChatScreen(supportId: query["id"]),
+                      builder: (context) =>
+                          FinacialChatScreen(supportId: query["id"]),
                     ),
                   );
                 },
               ),
-
-
-
-
             ],
           ),
         ),

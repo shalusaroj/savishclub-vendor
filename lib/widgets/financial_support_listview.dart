@@ -8,13 +8,11 @@ class FinancialSupportList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: ListView.builder(
-        itemCount: queries.length,
-        itemBuilder: (context, index) {
-          return FinancialSupportCard(query: queries[index]);
-        },
-      ),
+    return ListView.builder(
+      itemCount: queries.length,
+      itemBuilder: (context, index) {
+        return FinancialSupportCard(query: queries[index]);
+      },
     );
   }
 }

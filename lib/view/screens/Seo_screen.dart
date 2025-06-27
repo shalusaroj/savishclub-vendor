@@ -23,6 +23,7 @@ class _InstagramPageState extends State<InstagramPage> {
   int _currentPage = 1;
   final int _limit = 5;
 
+
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -183,6 +184,8 @@ class _InstagramPageState extends State<InstagramPage> {
                     postType: post['post_type'] ?? '',
                     likesCount: post['likes_count'] ?? 0,
                     commentsCount: post['comments_count'] ?? 0,
+                    vendorBusinessName: post['vendor_businessname'] ?? 'Unknown',
+                    vendorLogo: post['vendor_logo'] ?? '',
                     onDeleteSuccess: () {
                       _removePostById(int.tryParse(post['post_id'].toString()) ?? 0);
                     },
@@ -197,43 +200,57 @@ class _InstagramPageState extends State<InstagramPage> {
       bottomNavigationBar: Builder(
         builder: (context) {
           final screenHeight = MediaQuery.of(context).size.height;
-          final bottomPadding = screenHeight * 0.09;
+          final bottomPadding = screenHeight * 0.11;
 
           return Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 1, bottomPadding),
-            child: InkWell(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => PostScreen()),
-                ).then((value) {
-                  _refreshPosts();
-                });
-              },
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                height: 49,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: const LinearGradient(
-                    colors: [
-                      Color(0xFFB27B2B),
-                      Color(0xFFFFEC8A),
-                      Color(0xFFB37C2C),
-                    ],
+            padding: const EdgeInsets.fromLTRB(13, 16, 13, 0), // 👈 Only top/side padding here
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  height: 49,
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => PostScreen()),
+                        ).then((value) {
+                          _refreshPosts();
+                        });
+                      },
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          gradient: const LinearGradient(
+                            colors: [
+                              Color(0xFFB27B2B),
+                              Color(0xFFFFEC8A),
+                              Color(0xFFB37C2C),
+                            ],
+                          ),
+                        ),
+                        child: const Center(
+                          child: Text(
+                            'Add New Post',
+                            style: TextStyle(
+                              color: Color(0xFF545454),
+                              fontSize: 16,
+                              fontFamily: 'Poppins',
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                child: const Text(
-                  'Post',
-                  style: TextStyle(
-                    color: Color(0xFF545454),
-                    fontSize: 16,
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+                SizedBox(height: bottomPadding), // 👈 Add bottom space below the button
+              ],
             ),
           );
         },
@@ -243,7 +260,7 @@ class _InstagramPageState extends State<InstagramPage> {
 }
 
 
-class InstagramPost extends StatelessWidget {
+class InstagramPost extends StatefulWidget {
   final int postId;
   final String title;
   final String content;
@@ -251,9 +268,12 @@ class InstagramPost extends StatelessWidget {
   final String postType;
   final int likesCount;
   final int commentsCount;
+  final String vendorBusinessName;
+  final String vendorLogo;
   final VoidCallback? onDeleteSuccess;
 
-  InstagramPost({
+  const InstagramPost({
+    super.key,
     required this.postId,
     required this.title,
     required this.content,
@@ -262,28 +282,26 @@ class InstagramPost extends StatelessWidget {
     this.likesCount = 0,
     this.commentsCount = 0,
     this.onDeleteSuccess,
+    required this.vendorBusinessName,
+    required this.vendorLogo,
   });
 
-  void _sharePost() async {
-    String shareText = "$title\n\n$content\n\nCheck this out!";
+  @override
+  State<InstagramPost> createState() => _InstagramPostState();
+}
 
-    if (mediaUrl.isNotEmpty) {
-      try {
-        final response = await http.get(Uri.parse(mediaUrl));
-        final tempDir = await getTemporaryDirectory();
-        final file = File('${tempDir.path}/shared_image.jpg');
-        await file.writeAsBytes(response.bodyBytes);
+class _InstagramPostState extends State<InstagramPost> {
+  bool _isSharing = false;
 
-        XFile sharedFile = XFile(file.path);
-        Share.shareXFiles([sharedFile], text: shareText);
-      } catch (e) {
-        print("Error downloading image: $e");
-        Share.share("$shareText\n$mediaUrl");
-      }
-    } else {
-      Share.share(shareText);
-    }
+  Future<void> _sharePost() async {
+    String message = '${widget.title.isNotEmpty ? widget.title + '\n\n' : ''}'
+        '${widget.content}\n\n'
+        'Check out this post on SavieshClub!'
+        '${widget.mediaUrl.isNotEmpty ? '\n${widget.mediaUrl}' : ''}';
+
+    await Share.share(message, subject: 'SavieshClub Post');
   }
+
 
   void _showDeleteConfirmationDialog(BuildContext context) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -292,12 +310,11 @@ class InstagramPost extends StatelessWidget {
 
     if (vendorId == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vendor ID not found. Cannot delete post.')),
+        const SnackBar(content: Text('Vendor ID not found. Cannot delete post.')),
       );
       return;
     }
 
-    // Store original context for showing dialogs later
     final originalContext = context;
 
     showDialog(
@@ -305,61 +322,33 @@ class InstagramPost extends StatelessWidget {
       builder: (BuildContext dialogContext) {
         return AlertDialog(
           backgroundColor: Colors.black,
-          title: const Text(
-            "Are you sure?",
-            style: TextStyle(color: Colors.white),
-          ),
-          content: const Text(
-            "Do you want to delete this post? This action cannot be undone.",
-            style: TextStyle(color: Colors.white70),
-          ),
+          title: const Text("Are you sure", style: TextStyle(color: AppColors.yellowHead)),
+          content: const Text("Do you want to delete this post?", style: TextStyle(color: Colors.white70)),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop(); // Close confirmation dialog
-              },
-              child: const Text(
-                "No",
-                style: TextStyle(color: Colors.grey),
-              ),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text("No", style: TextStyle(color: AppColors.yellowHead)),
             ),
             TextButton(
               onPressed: () async {
-                Navigator.of(dialogContext).pop(); // Close confirmation dialog
+                Navigator.of(dialogContext).pop();
 
-                bool success = await deletePost(originalContext, postId, vendorId);
+                bool success = await deletePost(originalContext, widget.postId, vendorId);
 
                 if (success) {
-                  showDialog(
-                    context: originalContext,
-                    builder: (context) => AlertDialog(
-                      backgroundColor: Colors.black,
-                      title: const Text("Deleted", style: TextStyle(color: Colors.white)),
-                      content: const Text(
-                        "The post has been deleted successfully.",
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                      actions: [
-                        Center(
-                          child: TextButton(
-                            onPressed: () {
-                              Navigator.pop(context); // close dialog
-                              if (onDeleteSuccess != null) onDeleteSuccess!(); // refresh posts
-                            },
-                            child: Text("OK", style: TextStyle(color: AppColors.yellowHead)),
-                          ),
-                        )
-                      ],
-                      actionsAlignment: MainAxisAlignment.center,
-                    ),
+                  _showDialog(
+                    originalContext,
+                    title: 'Deleted',
+                    content: 'The post has been deleted successfully.',
+                    onOkay: () {
+                      if (widget.onDeleteSuccess != null) {
+                        widget.onDeleteSuccess!();
+                      }
+                    },
                   );
                 }
-
               },
-              child: Text(
-                "Yes",
-                style: TextStyle(color: AppColors.yellowHead),
-              ),
+              child: const Text("Yes", style: TextStyle(color: AppColors.yellowHead)),
             ),
           ],
           actionsAlignment: MainAxisAlignment.center,
@@ -368,28 +357,67 @@ class InstagramPost extends StatelessWidget {
     );
   }
 
-  Future<bool> deletePost(BuildContext context, int postId, int vendorId) async {
-    print("🆔 Deleting Post with postId: $postId and vendorId: $vendorId");
+  void _showDialog(BuildContext context, {required String title, required String content, VoidCallback? onOkay}) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false,
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [BoxShadow(color: Color(0x3F000000), blurRadius: 4, offset: Offset(0, 4))],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.check_circle, size: 60, color: Color(0xFFFEEB89)),
+                  const SizedBox(height: 10),
+                  Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                  const SizedBox(height: 8),
+                  Text(content, style: const TextStyle(color: Colors.white70, fontSize: 14), textAlign: TextAlign.center),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 
-    final String url =
-        'https://www.savieshclub.com/restapi/vendor/deletePost.php?post_id=$postId&user_id=$vendorId';
+  Future<bool> deletePost(BuildContext context, int postId, int vendorId) async {
+    final String url = 'https://www.savieshclub.com/restapi/vendor/deletePost.php?post_id=$postId&user_id=$vendorId';
 
     try {
-      final response = await http.delete(
-        Uri.parse(url),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      );
-
-      print("🛰️ Sent: DELETE $url");
-      print("📥 Response Code: ${response.statusCode}");
-      print("📥 Response Body: ${response.body}");
+      final response = await http.delete(Uri.parse(url), headers: {'Content-Type': 'application/json'});
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['status'] == 'success') {
-          return true;  // Return true on success
+          return true;
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('❌ Failed: ${data['message'] ?? "Unknown error"}')),
@@ -398,19 +426,17 @@ class InstagramPost extends StatelessWidget {
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete post. Server error.')),
+          const SnackBar(content: Text('Failed to delete post. Server error.')),
         );
         return false;
       }
     } catch (e) {
-      print("💥 Error deleting post: $e");
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error deleting post')),
+        const SnackBar(content: Text('Error deleting post')),
       );
       return false;
     }
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -419,13 +445,7 @@ class InstagramPost extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.black,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 8,
-            offset: Offset(0, 4),
-          ),
-        ],
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 8, offset: const Offset(0, 4))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -434,116 +454,94 @@ class InstagramPost extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 20,
-                backgroundImage: AssetImage('assets/images/image (1).png'),
+                backgroundImage: widget.vendorLogo.isNotEmpty
+                    ? NetworkImage(widget.vendorLogo)
+                    : const AssetImage('assets/images/image (1).png') as ImageProvider,
               ),
-              SizedBox(width: 10),
+              const SizedBox(width: 10),
               Text(
-                "Username",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontFamily: 'Urbanist',
-                  fontWeight: FontWeight.w600,
-                ),
+                widget.vendorBusinessName,
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontFamily: 'Urbanist', fontWeight: FontWeight.w600),
               ),
-              Spacer(),
+              const Spacer(),
               Theme(
-                data: Theme.of(context).copyWith(
-                  popupMenuTheme: PopupMenuThemeData(
-                    color: Colors.black,
-                  ),
-                ),
+                data: Theme.of(context).copyWith(popupMenuTheme: const PopupMenuThemeData(color: Colors.black)),
                 child: PopupMenuButton<String>(
                   onSelected: (value) async {
                     if (value == 'edit') {
-                      // ✅ Print the postId being sent to the PostScreen
-                      print("✏️ Navigating to edit post with postId: $postId");
-
                       Navigator.push(
                         context,
-                        MaterialPageRoute(
-                          builder: (context) => PostScreen(postId: postId),
-                        ),
-                      ).then((value) {
-                        // Optional: trigger refresh if post updated
-                      });
+                        MaterialPageRoute(builder: (context) => PostScreen(postId: widget.postId)),
+                      );
                     } else if (value == 'delete') {
                       _showDeleteConfirmationDialog(context);
                     }
                   },
-                  itemBuilder: (BuildContext context) {
-                    return [
-                      PopupMenuItem<String>(
-                        value: 'edit',
-                        child: Row(
-                          children: [
-                            Icon(Icons.edit, size: 18, color: Color(0xFFFEEB89)),
-                            SizedBox(width: 10),
-                            Text("Edit", style: TextStyle(color: Color(0xFFFEEB89))),
-                          ],
-                        ),
+                  itemBuilder: (BuildContext context) => [
+                    const PopupMenuItem<String>(
+                      value: 'edit',
+                      child: Row(
+                        children: [
+                          Icon(Icons.edit, size: 18, color: Color(0xFFFEEB89)),
+                          SizedBox(width: 10),
+                          Text("Edit", style: TextStyle(color: Color(0xFFFEEB89))),
+                        ],
                       ),
-                      PopupMenuItem<String>(
-                        value: 'delete',
-                        child: Row(
-                          children: [
-                            Icon(Icons.delete, size: 18, color: Color(0xFFFEEB89)),
-                            SizedBox(width: 10),
-                            Text("Delete", style: TextStyle(color: Color(0xFFFEEB89))),
-                          ],
-                        ),
+                    ),
+                    const PopupMenuItem<String>(
+                      value: 'delete',
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete, size: 18, color: Color(0xFFFEEB89)),
+                          SizedBox(width: 10),
+                          Text("Delete", style: TextStyle(color: Color(0xFFFEEB89))),
+                        ],
                       ),
-                    ];
-                  },
-                  icon: Icon(Icons.more_vert, color: Color(0xFFFEEB89)),
+                    ),
+                  ],
+                  icon: const Icon(Icons.more_vert, color: Color(0xFFFEEB89)),
                 ),
               )
             ],
           ),
-          SizedBox(height: 10),
+          const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child: mediaUrl.isNotEmpty
+            child: widget.mediaUrl.isNotEmpty
                 ? Image.network(
-              mediaUrl,
+              widget.mediaUrl,
               width: double.infinity,
               height: 250,
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               loadingBuilder: (context, child, loadingProgress) {
-                if (loadingProgress == null) {
-                  return child;
-                } else {
-                  return Center(
-                    child: CircularProgressIndicator(
-                      value: loadingProgress.expectedTotalBytes != null
-                          ? loadingProgress.cumulativeBytesLoaded /
-                          (loadingProgress.expectedTotalBytes ?? 1)
-                          : null,
-                    ),
-                  );
-                }
+                if (loadingProgress == null) return child;
+                return Center(
+                  child: CircularProgressIndicator(
+                    value: loadingProgress.expectedTotalBytes != null
+                        ? loadingProgress.cumulativeBytesLoaded /
+                        (loadingProgress.expectedTotalBytes ?? 1)
+                        : null,
+                  ),
+                );
               },
             )
                 : Container(),
           ),
-          SizedBox(height: 10),
-          Text(
-            content,
-            style: TextStyle(fontSize: 14, color: Colors.grey),
-          ),
-          SizedBox(height: 10),
+          const SizedBox(height: 10),
+          Text(widget.content, style: const TextStyle(fontSize: 14, color: Colors.grey)),
+          const SizedBox(height: 10),
           Row(
             children: [
               Row(
                 children: [
                   IconButton(
-                    icon: Icon(Icons.favorite_border, color: Color(0xFFB19607)),
+                    icon: const Icon(Icons.favorite_border, color: Color(0xFFB19607)),
                     onPressed: () {},
                   ),
-                  SizedBox(width: 2),
+                  const SizedBox(width: 2),
                   Text(
-                    likesCount.toString(),
-                    style: TextStyle(
+                    widget.likesCount.toString(),
+                    style: const TextStyle(
                       color: Colors.white54,
                       fontSize: 16,
                       fontFamily: 'Poppins',
@@ -556,13 +554,13 @@ class InstagramPost extends StatelessWidget {
               Row(
                 children: [
                   IconButton(
-                    icon: Icon(Icons.comment_outlined, color: Color(0xFFB19607)),
+                    icon: const Icon(Icons.comment_outlined, color: Color(0xFFB19607)),
                     onPressed: () {},
                   ),
-                  SizedBox(width: 2),
+                  const SizedBox(width: 2),
                   Text(
-                    commentsCount.toString(),
-                    style: TextStyle(
+                    widget.commentsCount.toString(),
+                    style: const TextStyle(
                       color: Colors.white54,
                       fontSize: 16,
                       fontFamily: 'Poppins',
@@ -573,9 +571,23 @@ class InstagramPost extends StatelessWidget {
                 ],
               ),
               IconButton(
-                icon: Icon(Icons.share_sharp, color: Color(0xFFB19607)),
-                onPressed: () {
-                  _sharePost(); // make sure _sharePost exists in your widget class
+                icon: const Icon(Icons.share_sharp, color: Color(0xFFB19607)),
+                onPressed: _isSharing
+                    ? null
+                    : () async {
+                  setState(() {
+                    _isSharing = true;
+                  });
+
+                  try {
+                    await _sharePost();
+                  } catch (e) {
+                    debugPrint("Share error: $e");
+                  } finally {
+                    setState(() {
+                      _isSharing = false;
+                    });
+                  }
                 },
               ),
             ],

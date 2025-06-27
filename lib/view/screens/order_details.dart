@@ -268,6 +268,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   Widget build(BuildContext context) {
     double screenWidth = MediaQuery.of(context).size.width;
     double screenHeight = MediaQuery.of(context).size.height;
+    final deliveryInfo = orderDetails != null && orderDetails!.isNotEmpty ? orderDetails![0] : null;
+    final dDate = deliveryInfo?['d_date']?.toString().isNotEmpty == true ? deliveryInfo!['d_date'] : '';
+    final dTime = deliveryInfo?['d_time']?.toString().isNotEmpty == true ? '  ${deliveryInfo!['d_time']}' : '';
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -590,19 +593,19 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                               Text.rich(
                                 TextSpan(
                                   children: [
-                                    TextSpan(
-                                      text: 'Delivery date :',
+                                    const TextSpan(
+                                      text: 'Delivery date : ',
                                       style: TextStyle(
-                                        color: const Color(0xFFFEEB89) /* head */,
+                                        color: Color(0xFFFEEB89),
                                         fontSize: 16,
                                         fontFamily: 'Urbanist',
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                     TextSpan(
-                                      text: ' 2025 - 04 - 12',
-                                      style: TextStyle(
-                                        color: const Color(0xFFE6E6E6) /* white */,
+                                      text: '$dDate$dTime',
+                                      style: const TextStyle(
+                                        color: Color(0xFFE6E6E6),
                                         fontSize: 16,
                                         fontFamily: 'Urbanist',
                                         fontWeight: FontWeight.w600,
@@ -714,7 +717,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            "₹170",
+                                            "₹${orderDetails![0]['item_total'] ?? '0'}",
                                             style: TextStyle(
                                               fontSize: 16,
                                               color: Colors.white,
@@ -739,7 +742,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            "₹170",
+                                            "₹${orderDetails![0]['gst'] ?? '0'}",
                                             style: TextStyle(
                                               fontSize: 16,
                                               color: Colors.white,
@@ -765,7 +768,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            "₹10",
+                                            "₹${orderDetails![0]['delivery_charges'] ?? '0'}",
                                             style: TextStyle(
                                               fontSize: 16,
                                               color: Colors.white,
@@ -792,7 +795,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            "₹10",
+                                            "₹${orderDetails![0]['handling_charges'] ?? '0'}",
                                             style: TextStyle(
                                               fontSize: 16,
                                               color: Colors.white,
@@ -819,7 +822,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            "₹10",
+                                            "₹${orderDetails![0]['vat'] ?? '0'}",
                                             style: TextStyle(
                                               fontSize: 16,
                                               color: Colors.white,
@@ -845,7 +848,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            "0",
+                                            "₹${orderDetails![0]['platform_fee'] ?? '0'}",
                                             style: TextStyle(
                                               fontSize: 16,
                                               color: Colors.white,
@@ -929,7 +932,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            "₹20",
+                                            "₹${orderDetails![0]['tip'] ?? '0'}",
                                             style: TextStyle(
                                               fontSize: 16,
                                               color: Colors.white,

@@ -14,7 +14,7 @@ BoxDecoration sharedContainerDecoration() {
       ],
     ),
     border: Border.all(
-      width: 1,
+      width: 1.2,
       color: const Color(0x5BD4AD55),  // Border color
     ),
     borderRadius: BorderRadius.circular(14),  // Rounded corners

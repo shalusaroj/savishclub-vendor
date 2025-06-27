@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 class OtpTextFieldRow extends StatefulWidget {
   final VoidCallback? onChanged;
 
-  const OtpTextFieldRow({super.key,this.onChanged});
+  const OtpTextFieldRow({super.key, this.onChanged});
 
   @override
   OtpTextFieldRowState createState() => OtpTextFieldRowState();
@@ -34,6 +34,7 @@ class OtpTextFieldRowState extends State<OtpTextFieldRow> {
     if (value.isNotEmpty && index < _controllers.length - 1) {
       FocusScope.of(context).requestFocus(_focusNodes[index + 1]);
     }
+    widget.onChanged?.call(); // ✅ Call parent's onChanged when user types
   }
 
   @override
@@ -60,9 +61,7 @@ class OtpTextFieldRowState extends State<OtpTextFieldRow> {
               textAlign: TextAlign.center,
               maxLength: 1,
               keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-              ],
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               style: const TextStyle(fontSize: 18),
               decoration: InputDecoration(
                 counterText: '',
@@ -73,7 +72,7 @@ class OtpTextFieldRowState extends State<OtpTextFieldRow> {
                   borderSide: BorderSide.none,
                 ),
               ),
-              onChanged: (value) => _onChanged(value, index),
+              onChanged: (value) => _onChanged(value, index), // triggers on typing
             ),
           ),
         );

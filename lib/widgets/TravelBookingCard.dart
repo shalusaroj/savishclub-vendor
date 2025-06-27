@@ -15,6 +15,25 @@ class TravelBookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Helper to get color based on status
+    Color _getStatusColor(String status) {
+      switch (status.toLowerCase()) {
+        case 'approved':
+          return Colors.green;
+        case 'pending':
+          return Color(0xFFD4AD55); // golden
+        case 'rejected':
+          return Colors.red;
+        default:
+          return Colors.green;
+      }
+    }
+
+    // Normalize status value
+    final String statusText = (booking["status"]?.toString().trim().isEmpty ?? true)
+        ? "No Status"
+        : booking["status"];
+
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -26,7 +45,7 @@ class TravelBookingCard extends StatelessWidget {
             end: Alignment(0.50, 1.00),
             colors: [
               AppColors.charcoal,
-              const Color(0x19676767)
+              const Color(0x19676767),
             ],
           ),
           shape: RoundedRectangleBorder(
@@ -36,7 +55,6 @@ class TravelBookingCard extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(14),
           ),
-
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,68 +73,61 @@ class TravelBookingCard extends StatelessWidget {
                     ),
                   ),
                   SizedBox(height: 8),
-                   Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    "Guests: ${booking['guests']}, Rooms: ${booking['rooms']}",
-                    style: TextStyle(
-                      color: const Color(0xFFE6E6E6) /* white */,
-                      fontSize: 14,
-                      fontFamily: 'Urbanist',
-                      fontWeight: FontWeight.w700,
-                    ),
-
-                  ),
-                  Container(
-                    width: 84,
-                    height: 26,
-                    alignment: Alignment.center,
-                    decoration: ShapeDecoration(
-                      shape: RoundedRectangleBorder(
-                        side: const BorderSide(
-                          width: 1,
-                          color: Color(0xFFD4AD55),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        "Guests: ${booking['guests']}, Rooms: ${booking['rooms']}",
+                        style: TextStyle(
+                          color: const Color(0xFFE6E6E6),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w700,
                         ),
-                        borderRadius: BorderRadius.circular(18),
                       ),
-                    ),
-                    child: Text(
-                        booking["status"] ?? "Unknown",
-                      style: const TextStyle(
-                        color: Color(0xFFD4AD55),
-                        fontSize: 14,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w500,
+                      Container(
+                        alignment: Alignment.center,
+                        decoration: ShapeDecoration(
+                          shape: RoundedRectangleBorder(
+                            side: BorderSide(
+                              width: 1,
+                              color: _getStatusColor(statusText),
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6.0),
+                          child: Text(
+                            statusText,
+                            style: TextStyle(
+                              color: _getStatusColor(statusText),
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
-
-                  SizedBox(height: 8,),
-
-
+                  SizedBox(height: 8),
                   Text(
                     "Description: ${booking['description']}",
                     style: TextStyle(
-                      color: const Color(0xFF999999) /* light-grey */,
+                      color: const Color(0xFF999999),
                       fontSize: 14,
                     ),
                   ),
-
-                  SizedBox(height: 8,),
-
-                   Padding(
-                     padding: const EdgeInsets.only(left: 16.0,right: 16),
-                     child: Row(
+                  SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 16.0, right: 16),
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
                       children: [
-
-                       Column(
-                      children: [
-                        Text(
+                        Column(
+                          children: [
+                            Text(
                               "Check In",
                               style: TextStyle(
                                 color: const Color(0xFF03B60C),
@@ -125,50 +136,45 @@ class TravelBookingCard extends StatelessWidget {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                        Text(
-                          '${booking['checkin_date']}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: const Color(0xFF999999) /* light-grey */,
-                            fontSize: 14,
-                            fontFamily: 'Urbanist',
-                            fontWeight: FontWeight.w500,
-                          ),
+                            Text(
+                              '${booking['checkin_date']}',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: const Color(0xFF999999),
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Column(
+                          children: [
+                            Text(
+                              "Check Out",
+                              style: TextStyle(
+                                color: const Color(0xFFEA0003),
+                                fontSize: 16,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '${booking['checkout_date']}',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: const Color(0xFF999999),
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
-                                       ),
-
-                                       Column(
-                      children: [
-                        Text(
-                          "Check Out",
-                          style: TextStyle(
-                            color: const Color(0xFFEA0003),
-                            fontSize: 16,
-                            fontFamily: 'Urbanist',
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          '${booking['checkout_date']}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: const Color(0xFF999999) /* light-grey */,
-                            fontSize: 14,
-                            fontFamily: 'Urbanist',
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                                       ),
-
-
-                                     ],
-                                   ),
-                   ),
-                  SizedBox(height: 8,),
-
-
+                    ),
+                  ),
+                  SizedBox(height: 8),
                   ChatWithSupportButton(
                     onPressed: () {
                       Navigator.push(
@@ -181,8 +187,6 @@ class TravelBookingCard extends StatelessWidget {
                       );
                     },
                   ),
-
-
                 ],
               ),
             ),

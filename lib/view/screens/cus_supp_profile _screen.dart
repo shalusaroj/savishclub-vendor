@@ -47,7 +47,14 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
     print("🔹 Request URL: $url");
 
     try {
-      final response = await http.get(Uri.parse(url));
+      final response = await http.get(Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
 
       print("✅ Response Status: ${response.statusCode}");
       print("📌 Response Body: ${response.body}");
@@ -115,10 +122,22 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
         bool isSuccess = data['success'] ?? false;
 
         if (isSuccess) {
-          showSuccessDialog();
-        } else {
+          _showDialog(
+            context,
+            title: "Success",
+            content: "User deleted successfully!",
+            onOkay: () {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(
+                  builder: (context) => const KhataBookScreen(reload: true),
+                ),
+              );
+            },
+          );
+
+              } else {
           print("❌ Delete failed: ${data['message']}");
-          showErrorDialog(data['message'] ?? "Unable to delete user");
+          showErrorDialog(data['message'] ?? "You need to delete Transactions before deleting a user.");
         }
       } else {
         showErrorDialog("Error: ${response.statusCode}");
@@ -128,30 +147,87 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
       showErrorDialog("An error occurred while deleting");
     }
   }
-
-  void showSuccessDialog() {
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
     showDialog(
       context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          title: const Text("Success"),
-          content: const Text("User deleted successfully",style: TextStyle(color: Colors.grey),),
-          backgroundColor: Colors.black,
-          titleTextStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.green),
-          contentTextStyle: const TextStyle(fontSize: 16, color: Colors.grey),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).pushReplacement(MaterialPageRoute(
-                  builder: (context) => const KhataBookScreen(reload: true), // <-- pass reload true
-                ));
-              },
-              child: const Text("OK"),
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         );
       },
     );

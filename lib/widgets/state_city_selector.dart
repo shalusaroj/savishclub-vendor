@@ -8,6 +8,8 @@ class StateCitySelector extends StatelessWidget {
   final int? selectedStateId;
   final String? selectedCity;
   final int? selectedCityId;
+  final bool isStatesLoading;
+  final bool isCitiesLoading;
   final void Function(int?, String?) onStateChanged;
   final void Function(int?, String?) onCityChanged;
 
@@ -20,6 +22,8 @@ class StateCitySelector extends StatelessWidget {
     required this.selectedCity,
     required this.onStateChanged,
     required this.onCityChanged,
+    required this.isStatesLoading,
+    required this.isCitiesLoading,
   }) : super(key: key);
 
   static const TextStyle dropdownTextStyle = TextStyle(
@@ -49,61 +53,81 @@ class StateCitySelector extends StatelessWidget {
 
     return Column(
       children: [
-
-        _buildSearchableDropdown(
-          context: context,
-          labelWidget: RichText(
-            text: const TextSpan(
-              text: 'Select your State',
-              style: dropdownTextStyle,
-              children: [
-                TextSpan(text: ' *', style: asteriskStyle),
-              ],
-            ),
-          ),
-          labelText: 'Select your State',  // simple string here for search hint
-          items: states.map((s) => s['name'] as String).toList(),
-          selectedItem: selectedState?.toString().isNotEmpty == true ? selectedState as String : null,
-          onChanged: (name) {
-            final state = states.firstWhere((s) => s['name'] == name, orElse: () => {'id': null});
-            onStateChanged(state['id'], state['name']);
+        isStatesLoading
+            ? const Center(child: CircularProgressIndicator(color: AppColors.yellowHead)) // ✅ Yellow Loader
+            : FormField<String>(
+          validator: (value) {
+            if (selectedStateId == null) {
+              return 'Please select a state';
+            }
+            return null;
           },
+          builder: (formState) => _buildSearchableDropdown(
+            context: context,
+            labelWidget: RichText(
+              text: const TextSpan(
+                text: 'Select your State',
+                style: dropdownTextStyle,
+                children: [
+                  TextSpan(text: ' *', style: asteriskStyle),
+                ],
+              ),
+            ),
+            labelText: 'Select your State',
+            items: states.map((s) => s['name'] as String).toList(),
+            selectedItem: selectedState?.toString().isNotEmpty == true ? selectedState as String : null,
+            onChanged: (name) {
+              final state = states.firstWhere((s) => s['name'] == name, orElse: () => {'id': null});
+              onStateChanged(state['id'], state['name']);
+              formState.didChange(name);
+            },
+            errorText: formState.errorText,
+          ),
         ),
-
         const SizedBox(height: 10),
-
-        _buildSearchableDropdown(
-          context: context,
-          labelWidget: RichText(
-            text: const TextSpan(
-              text: 'Select your City',
-              style: dropdownTextStyle,
-              children: [
-                TextSpan(text: ' *', style: asteriskStyle),
-              ],
-            ),
-          ),
-          labelText: 'Select your City',  // simple string here for search hint
-          items: cities.map((c) => c['name'] as String).toList(),
-          selectedItem: selectedCityName?.toString().isNotEmpty == true ? selectedCityName as String : null,
-          onChanged: (name) {
-            final city = cities.firstWhere((c) => c['name'] == name, orElse: () => {'id': null});
-            onCityChanged(city['id'], city['name']);
+        isCitiesLoading
+            ? const Center(child: CircularProgressIndicator(color: AppColors.yellowHead)) // ✅ Yellow Loader
+            : FormField<String>(
+          validator: (value) {
+            if (selectedCityId == null) {
+              return 'Please select a city';
+            }
+            return null;
           },
+          builder: (formState) => _buildSearchableDropdown(
+            context: context,
+            labelWidget: RichText(
+              text: const TextSpan(
+                text: 'Select your City',
+                style: dropdownTextStyle,
+                children: [
+                  TextSpan(text: ' *', style: asteriskStyle),
+                ],
+              ),
+            ),
+            labelText: 'Select your City',
+            items: cities.map((c) => c['name'] as String).toList(),
+            selectedItem: selectedCityName?.toString().isNotEmpty == true ? selectedCityName as String : null,
+            onChanged: (name) {
+              final city = cities.firstWhere((c) => c['name'] == name, orElse: () => {'id': null});
+              onCityChanged(city['id'], city['name']);
+              formState.didChange(name);
+            },
+            errorText: formState.errorText,
+          ),
         ),
-
       ],
     );
   }
 
-  // Change _buildSearchableDropdown signature to accept labelText separately:
   Widget _buildSearchableDropdown({
     required BuildContext context,
-    required Widget labelWidget,      // for hint widget in dropdown box
-    required String labelText,        // for hintText in search box
+    required Widget labelWidget,
+    required String labelText,
     required List<String> items,
     required String? selectedItem,
     required Function(String?) onChanged,
+    String? errorText,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -125,12 +149,20 @@ class StateCitySelector extends StatelessWidget {
           searchFieldProps: TextFieldProps(
             decoration: InputDecoration(
               filled: true,
-              fillColor: Colors.grey,
-              hintText: 'Search $labelText',  // Use labelText string here
-              hintStyle: const TextStyle(color: Colors.grey),
+              fillColor: AppColors.charcoalDark, // ✅ Match dropdown theme
+              hintText: 'Search $labelText',
+              hintStyle: const TextStyle(color: Colors.white54),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFF555555)),
+                borderSide: BorderSide(color: AppColors.yellowHead), // ✅ Yellow border
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: AppColors.yellowHead),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: AppColors.yellowHead, width: 2),
               ),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             ),
@@ -143,15 +175,27 @@ class StateCitySelector extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Text(item, style: dropdownTextStyle),
           ),
+          emptyBuilder: (context, searchEntry) => Center(
+            child: Text(
+              'No data found',
+              style: TextStyle(
+                color: AppColors.yellowHead,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
         ),
         dropdownDecoratorProps: DropDownDecoratorProps(
           baseStyle: dropdownTextStyle,
           dropdownSearchDecoration: InputDecoration(
-            label: labelWidget,  // This is fine, accepts Widget
+            label: labelWidget,
             hintStyle: dropdownTextStyle.copyWith(color: Colors.white38),
             border: InputBorder.none,
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            errorText: errorText,
+            errorStyle: const TextStyle(fontSize: 12, color: Colors.red),
           ),
         ),
         dropdownButtonProps: const DropdownButtonProps(
@@ -160,5 +204,4 @@ class StateCitySelector extends StatelessWidget {
       ),
     );
   }
-
 }

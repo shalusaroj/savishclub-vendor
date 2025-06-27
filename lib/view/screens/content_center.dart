@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:savishclub_vendor/view/screens/ContentDetailPage.dart';
 import 'package:savishclub_vendor/view/screens/EditRequestPage.dart';
+import 'package:savishclub_vendor/view/screens/dashbord.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
@@ -14,7 +15,8 @@ import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 
 class VendorContentPage extends StatefulWidget {
-  const VendorContentPage({super.key});
+  final int initialTabIndex;
+  const VendorContentPage({Key? key, this.initialTabIndex = 0}) : super(key: key);
 
   @override
   State<VendorContentPage> createState() => _VendorContentPageState();
@@ -32,6 +34,8 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
   Map<String, List<dynamic>> photoContent = {};
   Map<String, List<dynamic>> videoContent = {};
   List<dynamic> editRequests = [];
+  bool _isPressed = false; // Add this in your _FinancialsupportFormState
+
 
   final RegExp photoRegex = RegExp(r'\.(jpg|jpeg|png|webp)$', caseSensitive: false);
   final RegExp videoRegex = RegExp(r'\.(mp4|mov|webm)$', caseSensitive: false);
@@ -39,7 +43,7 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 3, vsync: this, initialIndex: widget.initialTabIndex);
     fetchContent();
 
     _scrollController.addListener(() {
@@ -76,7 +80,7 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
       },
     );
 
-    print('🔍 Response Body: ${response.body}'); // <-- Log added here
+    print('🔍 Response Body content: ${response.body}'); // <-- Log added here
 
     if (response.statusCode == 200) {
       final json = jsonDecode(response.body);
@@ -198,6 +202,31 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
   Widget buildGroupedList(Map<String, List<dynamic>> groupedData) {
     final allItems = groupedData.values.expand((e) => e).toList();
 
+
+    if (allItems.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Image.asset(
+              'assets/images/contentcenterlist.png', // 📸 replace with your own asset
+              width: 190,
+              height: 190,
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'No content available',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color:Color(0xFFFEEB89),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: () async {
         page = 1;
@@ -274,13 +303,36 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
   }
 
   Widget buildEditRequests() {
+    if (editRequests.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Image.asset(
+              'assets/images/contentcenterlist.png',
+              width: 190,
+              height: 190,
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'No edit requests yet',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFFFEEB89),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return ListView.builder(
       itemCount: editRequests.length,
       itemBuilder: (context, index) {
         final item = editRequests[index];
         final editedUrl = item['edited_media_url'] ?? '';
         final requestText = item['request_text'] ?? '';
-
         final status = item['status'] ?? '';
         final fullUrl = 'https://www.savieshclub.com/restapi/vendor/$editedUrl';
 
@@ -291,7 +343,6 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
         return Padding(
           padding: const EdgeInsets.only(left: 16.0, right: 16),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
@@ -306,8 +357,8 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
                   ),
                   shape: RoundedRectangleBorder(
                     side: const BorderSide(
-                      width: 1.2,
-                      color: Color(0x5BD4AD55),
+                      width: 1,
+                      color: Color(0xFFD4AD55),
                     ),
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -321,7 +372,8 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => VideoPreviewPage(videoUrl: fullUrl),
+                          builder: (_) =>
+                              VideoPreviewPage(videoUrl: fullUrl),
                         ),
                       );
                     },
@@ -343,7 +395,7 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
                             shape: RoundedRectangleBorder(
                               side: const BorderSide(
                                 width: 1,
-                                color: Color(0x5BD4AD55),
+                                color: Color(0xFFD4AD55),
                               ),
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -363,31 +415,42 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
                         ),
                       );
                     },
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.network(
-                        fullUrl,
-                        width: 60,
-                        height: 60,
-                        fit: BoxFit.cover,
+                    child: Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: Color(0xFFD4AD55), // 🌟 Your desired border color
+                          width: 1,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4.0),
+                          child: Image.network(
+                            fullUrl,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
                       ),
                     ),
                   )
+
                       : null,
-
                   title: ReadMoreText(text: requestText),
-
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(height: 4,),
+                      const SizedBox(height: 8),
                       Container(
                         height: 38,
                         decoration: ShapeDecoration(
                           shape: RoundedRectangleBorder(
                             side: BorderSide(
                               width: 1,
-                              color: const Color(0xFFFFBB01) /* Color-4 */,
+                              color: _getStatusColor(status),
                             ),
                             borderRadius: BorderRadius.circular(20),
                           ),
@@ -396,13 +459,16 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
                           padding: const EdgeInsets.all(8.0),
                           child: Text(
                             'Status: $status',
-                            style: TextStyle(color: _getStatusColor(status)),
+                            style: TextStyle(
+                              color: _getStatusColor(status),
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 4),
-
                     ],
                   ),
                 ),
@@ -411,7 +477,6 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
             ],
           ),
         );
-
       },
     );
   }
@@ -437,7 +502,6 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
       child: Scaffold(
         backgroundColor: Colors.black,
 
-        // 👇 Bottom bar added here
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -445,44 +509,42 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
               onTap: () async {
                 final result = await Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (context) => const EditRequestPage(),
-                  ),
+                  MaterialPageRoute(builder: (context) => const EditRequestPage()),
                 );
-
-                if (result == true) {
-                  fetchContent(); // Refresh after successful submission
-                }
+                if (result == true) fetchContent();
               },
               child: Container(
                 width: double.infinity,
                 height: 55,
-                decoration: ShapeDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment(0.50, -1.64),
-                    end: Alignment(0.50, 1.00),
+                decoration: BoxDecoration(
+                  gradient: _isPressed
+                      ? const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
                     colors: [
-                      AppColors.charcoal,
-                      AppColors.charcoalDark,    // very light gray
+                      Color(0xFF9A6823),
+                      Color(0xFFE5D37A),
+                      Color(0xFF9B6924),
+                    ],
+                  )
+                      : const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0xFFB27B2B),
+                      Color(0xFFFFEC8A),
+                      Color(0xFFB37C2C),
                     ],
                   ),
-                  shape: RoundedRectangleBorder(
-                    side: const BorderSide(
-                      width: 0.5,
-                      color: Color(0x5BD4AD55), // Soft green stroke
-                    ),
-                    borderRadius: BorderRadius.circular(25),
-                  ),
+                  borderRadius: BorderRadius.circular(80),
                 ),
                 alignment: Alignment.center,
-                child:  Text(
+                child: const Text(
                   'Customize your own design',
-                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: const Color(0xFFB27B2B),
-                    fontSize: 14,
-                    fontFamily: 'Urbanist',
-                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF545454),
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
@@ -490,7 +552,13 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
           ),
         ),
 
-        body: Column(
+        body: isLoading
+            ? const Center(
+          child: CircularProgressIndicator(
+            color: Color(0xFFFEEB89),
+          ),
+        )
+            : Column(
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -499,24 +567,31 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
               padding: const EdgeInsets.only(left: 18.0, right: 18),
               child: Row(
                 children: [
-                  BackButtonWidget(),
+                  BackButtonWidget(
+                    onPressed: () {
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(builder: (context) => DashBoardScreen()),
+                            (route) => false,
+                      );
+                    },
+                  ),
                   const SizedBox(width: 40),
-                  const Expanded(
-                    child: Text(
-                      'Content center',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFFFEEB89),
-                        fontSize: 20,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w700,
-                      ),
+                  Text(
+                    'Content center',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFEEB89),
+                      fontSize: 20,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 30),
+
             Material(
               color: Colors.transparent,
               child: TabBar(
@@ -524,7 +599,7 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
                 indicatorColor: Color(0xFFB27B2B),
                 indicatorWeight: 2,
                 labelColor: Color(0xFFB27B2B),
-                unselectedLabelColor: Colors.white54,
+                unselectedLabelColor: Color(0xFF999999),
                 isScrollable: true,
                 overlayColor: MaterialStateProperty.all(Colors.transparent),
                 labelStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -584,62 +659,107 @@ class _VideoPreviewPageState extends State<VideoPreviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(height: 60,),
-          Padding(
-            padding: const EdgeInsets.only(left: 18.0, right: 18),
-            child: Row(
-              children: [
-                BackButtonWidget(),
-                const SizedBox(width: 40),
-                const Expanded(
-                  child: Text(
-                    'Video Preview',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0xFFFEEB89),
-                      fontSize: 20,
-                      fontFamily: 'Urbanist',
-                      fontWeight: FontWeight.w700,
+     return WillPopScope(
+      onWillPop: () async {
+        // Navigate to Dashboard when device back button is pressed
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => DashBoardScreen()),
+        );
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding:
+                    const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12),
+                    child: Row(
+                      children: [
+                        BackButtonWidget(),
+                        const SizedBox(width: 40),
+                        const Expanded(
+                          child: Text(
+                            'Video Preview',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Color(0xFFFEEB89),
+                              fontSize: 20,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
+                  const SizedBox(height: 40),
 
-          Center(
-            child: _controller.value.isInitialized
-                ? AspectRatio(
-              aspectRatio: _controller.value.aspectRatio,
-              child: VideoPlayer(_controller),
-            )
-                : const CircularProgressIndicator(color: Colors.amber),
+                  // Decorated video preview
+                  Center(
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 20),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Colors.white.withOpacity(0.1),
+                            Colors.white.withOpacity(0.05),
+                          ],
+                        ),
+                        border: Border.all(color: Color(0xFFFEEB89), width: 1),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: _controller.value.isInitialized
+                          ? AspectRatio(
+                        aspectRatio: _controller.value.aspectRatio,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: VideoPlayer(_controller),
+                        ),
+                      )
+                          : const Padding(
+                        padding: EdgeInsets.only(left: 40.0,right: 40,bottom: 40),
+                        child: CircularProgressIndicator(color: Color(0xFFFEEB89),),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              // Cancel button (top-right)
+            ],
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: Colors.amber,
-        foregroundColor: Colors.black,
-        onPressed: () {
-          setState(() {
-            _controller.value.isPlaying
-                ? _controller.pause()
-                : _controller.play();
-          });
-        },
-        child: Icon(
-          _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
+        ),
+
+        // Play/Pause FAB
+        floatingActionButton: FloatingActionButton(
+          backgroundColor:Color(0xFFFEEB89),
+          foregroundColor: Colors.black,
+          onPressed: () {
+            setState(() {
+              _controller.value.isPlaying
+                  ? _controller.pause()
+                  : _controller.play();
+            });
+          },
+          child: Icon(
+            _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
+          ),
         ),
       ),
     );
   }
 }
+
+
 class ImagePreviewPage extends StatelessWidget {
   final String imageUrl;
 
@@ -678,9 +798,11 @@ class ImagePreviewPage extends StatelessWidget {
               child: InteractiveViewer(
                 child: Container(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(
-                        16),
-                    border: Border.all(color: Color(0xFF474543), width: 0.5),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Color(0xFFD4AD55), // Golden border color
+                      width: 1,
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withOpacity(0.5),

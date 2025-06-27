@@ -15,14 +15,14 @@ class SummaryCard extends StatelessWidget {
         children: [
           BalanceColumn(
             title: 'You Will Give',
-            amount: '₹ ${totalDue.toStringAsFixed(2)}',
-            amountColor: Colors.green,
+            amount: '₹ ${totalReceive.toStringAsFixed(2)}',
+            amountColor: Colors.red,
           ),
           Container(height: 45, width: 2, color:Color(0xFFFEEB89) ),
           BalanceColumn(
             title: 'You Will Get',
-            amount: '₹ ${totalReceive.toStringAsFixed(2)}',
-            amountColor: Colors.red,
+            amount: '₹ ${totalDue.toStringAsFixed(2)}',
+            amountColor: Colors.green,
           ),
         ],
       ),

@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
-import 'package:savishclub_vendor/view/screens/traval_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/backbutton.dart';
+import 'traval_list.dart';
 
 class TravelPortalScreen extends StatefulWidget {
   @override
@@ -26,6 +26,10 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
 
   final Color primaryColor = Color(0xFFF7871B);
 
+  bool _addressError = false;
+  bool _dateError = false;
+  bool _guestError = false;
+
   Future<void> _selectDateRange(BuildContext context) async {
     final DateTime today = DateTime.now();
 
@@ -33,7 +37,7 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
       context: context,
       firstDate: today,
       lastDate: today.add(Duration(days: 365)),
-      initialDateRange: DateTimeRange(start: today, end: today), // Default to today
+      initialDateRange: DateTimeRange(start: today, end: today),
       builder: (context, child) {
         return Theme(
           data: ThemeData.dark().copyWith(
@@ -44,9 +48,7 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
               onSurface: Colors.white,
             ),
             dialogBackgroundColor: Colors.grey[850],
-            textTheme: const TextTheme(
-              bodyMedium: TextStyle(color: Colors.white),
-            ),
+            textTheme: const TextTheme(bodyMedium: TextStyle(color: Colors.white)),
           ),
           child: child!,
         );
@@ -59,17 +61,21 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
         checkOutDate = pickedRange.end;
         _dateController.text =
         "${DateFormat('yyyy-MM-dd').format(checkInDate!)} to ${DateFormat('yyyy-MM-dd').format(checkOutDate!)}";
+        _dateError = false;
       });
     }
   }
 
   void _openGuestSelectionDialog() {
+    String? guestErrorMessage;
+    bool isSaving = false; // for visual feedback on Done
+
     showDialog(
       context: context,
       barrierColor: Colors.black.withOpacity(0.6),
       builder: (BuildContext context) {
         return Dialog(
-          backgroundColor: Colors.black, // make dialog transparent
+          backgroundColor: Colors.black,
           insetPadding: EdgeInsets.all(15),
           child: FrostedContainer(
             padding: EdgeInsets.all(20),
@@ -84,14 +90,31 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
                     ),
                     SizedBox(height: 30),
                     _buildCounterRow("Adults", adults, (value) {
-                      setDialogState(() => adults = value);
+                      setDialogState(() {
+                        adults = value;
+                        guestErrorMessage = null;
+                      });
                     }),
                     _buildCounterRow("Children", children, (value) {
-                      setDialogState(() => children = value);
+                      setDialogState(() {
+                        children = value;
+                        guestErrorMessage = null;
+                      });
                     }),
                     _buildCounterRow("Rooms", rooms, (value) {
-                      setDialogState(() => rooms = value);
+                      setDialogState(() {
+                        rooms = value;
+                        guestErrorMessage = null;
+                      });
                     }),
+                    if (guestErrorMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          "⚠ $guestErrorMessage",
+                          style: TextStyle(color: Colors.red, fontSize: 12),
+                        ),
+                      ),
                     SizedBox(height: 30),
                     Divider(color: Colors.white24),
                     SizedBox(height: 20),
@@ -101,7 +124,7 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
                         Text("Pet-Friendly", style: TextStyle(fontSize: 16, color: Colors.white)),
                         Switch(
                           value: isPetFriendly,
-                          activeColor: primaryColor,
+                          activeColor: Color(0xFFFFEC8A),
                           onChanged: (value) {
                             setDialogState(() => isPetFriendly = value);
                           },
@@ -116,18 +139,74 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
                           onPressed: () => Navigator.pop(context),
                           child: Text("Cancel", style: TextStyle(color: Color(0xFFD4AD55))),
                         ),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Color(0xFFD4AD55),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        Container(
+                          decoration: ShapeDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              colors: [
+                                Color(0xFFB27B2B),
+                                Color(0xFFFFEC8A),
+                                Color(0xFFB37C2C),
+                              ],
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(27),
+                            ),
                           ),
-                          onPressed: () {
-                            setState(() {
-                              _guestController.text = "$adults Adults, $children Children, $rooms Rooms";
-                            });
-                            Navigator.pop(context);
-                          },
-                          child: Text("Done", style: TextStyle(color: Color(0xFF999999))),
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.transparent,
+                              shadowColor: Colors.transparent,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(27),
+                              ),
+                            ),
+                            onPressed: isSaving
+                                ? null
+                                : () async {
+                              if (rooms == 0) {
+                                setDialogState(() => guestErrorMessage = "Please select at least one guest and one room");
+                                return;
+                              }
+
+                              if ((adults + children) == 0) {
+                                setDialogState(() => guestErrorMessage = "Please select at least one guest");
+                                return;
+                              }
+
+                              if (children > 0 && adults == 0) {
+                                setDialogState(() => guestErrorMessage = "Please select at least one adult with children");
+                                return;
+                              }
+
+                              setDialogState(() => isSaving = true);
+
+                              await Future.delayed(Duration(seconds: 1)); // simulate processing
+
+                              setState(() {
+                                _guestController.text = "$adults Adults, $children Children, $rooms Rooms";
+                                _guestError = false;
+                              });
+                              Navigator.pop(context);
+                              },
+                            child: isSaving
+                                ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Color(0xFF545454),
+                              ),
+                            )
+                                : Text(
+                              "Done",
+                              style: TextStyle(
+                                color: Color(0xFF545454),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -145,7 +224,7 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(fontSize: 16,color: Colors.grey)),
+        Text(label, style: TextStyle(fontSize: 16, color: Colors.grey)),
         Row(
           children: [
             IconButton(
@@ -176,6 +255,7 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
     );
   }
 
+
   @override
   void dispose() {
     _addressController.dispose();
@@ -186,19 +266,13 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
-    if (vendorId == null || vendorId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
-      );
-      return;
-    }
+    setState(() {
+      _addressError = address.isEmpty;
+      _dateError = checkInDate == null || checkOutDate == null;
+      _guestError = _guestController.text.isEmpty;
+    });
 
-    if (checkInDate == null || checkOutDate == null || address.isEmpty || _guestController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please fill all the required fields")),
-      );
-      return;
-    }
+    if (_addressError || _dateError || _guestError) return;
 
     final url = Uri.parse("https://www.savieshclub.com/restapi/vendor/travel-support.php");
     final requestBody = {
@@ -222,44 +296,111 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
     );
 
     if (response.statusCode == 200) {
-      await showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) {
-          return AlertDialog(
-            backgroundColor: Colors.black,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            title: Text(
-              "Success 🎉",
-              style: TextStyle(color: Color(0xFFFEEB89), fontWeight: FontWeight.bold),
-            ),
-            content: Text(
-              "Booking request submitted successfully!",
-              style: TextStyle(color: Colors.white),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop(); // Close dialog
-                },
-                child: Text("OK", style: TextStyle(color: Color(0xFFFEEB89))),
-              ),
-            ],
+      _showDialog(
+        context,
+        title: 'Success',
+        content: 'Booking request submitted successfully!',
+        onOkay: () {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => TravelListScreen()),
           );
         },
       );
 
-      // Navigate only after dialog is closed
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (context) => TravelListScreen()),
-      );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Failed to submit booking request")),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Failed to submit booking request")));
     }
   }
+
+
+
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -276,109 +417,140 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
                 children: [
                   BackButtonWidget(),
                   const SizedBox(width: 30),
-                  const Text(
-                    '24/7 Travel & Support',
-                    style: TextStyle(
-                      color: Color(0xFFFEEB89),
-                      fontSize: 20,
-                      fontFamily: 'Urbanist',
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  const Text('24/7 Travel & Support', style: TextStyle(color: Color(0xFFFEEB89), fontSize: 20, fontWeight: FontWeight.w700)),
                 ],
               ),
               const SizedBox(height: 30),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 15.0),
-                child: Center(
-                  child: Text(
-                    "Saved up to 55% on your next Travel",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: const Color(0xFF999999),
-                      fontSize: 16,
-                      fontFamily: 'Urbanist',
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+              Center(
+                child: Text(
+                  "Saved up to 55% on your next Travel",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: const Color(0xFF999999), fontSize: 16, fontWeight: FontWeight.w500),
                 ),
               ),
               SizedBox(height: 25),
 
-              /// Frosted Booking Form
               FrostedContainer(
                 child: Column(
                   children: [
                     FrostedContainer(
                       padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      child: TextField(
-                        controller: _addressController,
-                        onChanged: (value) => setState(() => address = value),
-                        style: TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          labelText: "Where To",
-                          labelStyle: TextStyle(color: Colors.white),
-                          hintText: "Enter your address",
-                          hintStyle: TextStyle(color: Colors.white60),
-                          border: InputBorder.none,
-                          prefixIcon: Icon(Icons.location_on, color: Color(0xFFD4AD55),),
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextField(
+                            controller: _addressController,
+                            onChanged: (value) => setState(() => address = value),
+                            style: TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              label: RichText(
+                                text: TextSpan(
+                                  text: 'Where To ',
+                                  style: TextStyle(color: Colors.white),
+                                  children: [
+                                    TextSpan(
+                                      text: '*',
+                                      style: TextStyle(color: Colors.red),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              hintText: "Enter your address",
+                              hintStyle: TextStyle(color: Colors.white60),
+                              border: InputBorder.none,
+                              prefixIcon: Icon(Icons.location_on, color: Color(0xFFD4AD55)),
+                            ),
+                          ),
+                          if (_addressError)
+                            Text("This field is required", style: TextStyle(color: Colors.red, fontSize: 12)),
+                        ],
                       ),
                     ),
+
                     SizedBox(height: 16),
                     GestureDetector(
                       onTap: () => _selectDateRange(context),
                       child: AbsorbPointer(
                         child: FrostedContainer(
                           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                          child: TextField(
-                            controller: _dateController,
-                            style: TextStyle(color: Colors.white),
-                            decoration: InputDecoration(
-                              labelText: "Select Check-in & Check-out",
-                              labelStyle: TextStyle(color: Colors.white),
-                              hintText: "Select Check-in & Check-out",
-                              hintStyle: TextStyle(color: Colors.white60),
-                              border: InputBorder.none,
-                              prefixIcon: Icon(Icons.date_range, color: Color(0xFFD4AD55),),
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              TextField(
+                                controller: _dateController,
+                                style: TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  label: RichText(
+                                    text: TextSpan(
+                                      text: 'Select Check-in & Check-out ',
+                                      style: TextStyle(color: Colors.white),
+                                      children: [
+                                        TextSpan(
+                                          text: '*',
+                                          style: TextStyle(color: Colors.red),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  hintText: "Select Check-in & Check-out",
+                                  hintStyle: TextStyle(color: Colors.white60),
+                                  border: InputBorder.none,
+                                  prefixIcon: Icon(Icons.date_range, color: Color(0xFFD4AD55)),
+                                ),
+                              ),
+                              if (_dateError)
+                                Text("This field is required", style: TextStyle(color: Colors.red, fontSize: 12)),
+                            ],
                           ),
                         ),
                       ),
                     ),
+
                     SizedBox(height: 16),
                     GestureDetector(
                       onTap: _openGuestSelectionDialog,
                       child: AbsorbPointer(
                         child: FrostedContainer(
                           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                          child: TextField(
-                            controller: _guestController,
-                            style: TextStyle(color: Colors.white),
-                            decoration: InputDecoration(
-                              labelText: "Guests & Rooms",
-                              labelStyle: TextStyle(color: Colors.white),
-                              hintText: "Select Guests & Rooms",
-                              hintStyle: TextStyle(color: Colors.white60),
-                              border: InputBorder.none,
-                              prefixIcon: Icon(Icons.people, color: Color(0xFFD4AD55),),
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              TextField(
+                                controller: _guestController,
+                                style: TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  label: RichText(
+                                    text: TextSpan(
+                                      text: 'Guests & Rooms ',
+                                      style: TextStyle(color: Colors.white),
+                                      children: [
+                                        TextSpan(
+                                          text: '*',
+                                          style: TextStyle(color: Colors.red),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  hintText: "Select Guests & Rooms",
+                                  hintStyle: TextStyle(color: Colors.white60),
+                                  border: InputBorder.none,
+                                  prefixIcon: Icon(Icons.people, color: Color(0xFFD4AD55)),
+                                ),
+                              ),
+                              if (_guestError)
+                                Text("This field is required", style: TextStyle(color: Colors.red, fontSize: 12)),
+                            ],
                           ),
                         ),
                       ),
                     ),
+
                     SizedBox(height: 24),
                     Container(
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                          colors: [
-                            Color(0xFFB27B2B),
-                            Color(0xFFFFEC8A),
-                            Color(0xFFB37C2C),
-                          ],
+                        gradient: LinearGradient(
+                          colors: [Color(0xFFB27B2B), Color(0xFFFFEC8A), Color(0xFFB37C2C)],
                         ),
                         borderRadius: BorderRadius.circular(16),
                       ),
@@ -389,9 +561,7 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
                           backgroundColor: Colors.transparent,
                           shadowColor: Colors.transparent,
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
                         child: const Text(
                           "Submit",
@@ -403,7 +573,6 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
                         ),
                       ),
                     ),
-
                   ],
                 ),
               ),
@@ -417,19 +586,24 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
                   Image.asset('assets/images/booking.png', width: 80, height: 20, fit: BoxFit.fill),
                 ],
               ),
-
-              /// Info Rows
               _infoRow('assets/images/Search.png', 'Best Deals', 'Exclusive Discounts'),
               _infoRow('assets/images/Compare.png', 'Compare confidently', 'Compare hotel prices from over\n100 sites at once.'),
               _infoRow('assets/images/Save.png', 'Save big', 'Discover a great deal to book on\nour partner sites.'),
               SizedBox(height: 16),
             ],
+
+
+
+
+
+
+
+
           ),
         ),
       ),
     );
   }
-
   Widget _infoRow(String imagePath, String title, String subtitle) {
     return Row(
       children: [
@@ -447,7 +621,7 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
   }
 }
 
-/// Frosted Glass Style Container
+
 class FrostedContainer extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -466,17 +640,11 @@ class FrostedContainer extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment(0.50, -1.64),
-          end: Alignment(0.50, 1.00),
-          colors: [
-            Colors.white.withOpacity(0.4),
-            const Color(0x19676767),
-          ],
+          colors: [Colors.white.withOpacity(0.4), const Color(0x19676767)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
         ),
-        border: Border.all(
-          color: const Color(0x5BD4AD55),
-          width: 0.5,
-        ),
+        border: Border.all(color: const Color(0x5BD4AD55), width: 0.5),
         borderRadius: BorderRadius.circular(14),
       ),
       child: child,

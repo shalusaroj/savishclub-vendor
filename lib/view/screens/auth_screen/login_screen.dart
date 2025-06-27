@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../viewmodel/Auth_view_model.dart';
+import '../../../widgets/coloors.dart';
 import '../../../widgets/header_container.dart';
 import '../../../widgets/login_form_card.dart';
 import '../dashbord.dart';
@@ -64,7 +65,7 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
         final data = json.decode(responseBody);
 
         if (data['status'] == 'error') {
-          _showErrorDialog(data['message']);
+          _showGradientErrorDialog(context, data['message']);
         } else if (data['message'] == 'Login successful') {
           SharedPreferences prefs = await SharedPreferences.getInstance();
           prefs.setString('email', email);
@@ -78,106 +79,153 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
         }
       } else {
         print('Login failed: ${response.statusCode}');
+        _showGradientErrorDialog(context, 'Login failed. Please try again later');
       }
     } catch (e) {
       print('Login error: $e');
+      _showGradientErrorDialog(context, 'Something went wrong. Please check your connection and try again');
     }
   }
 
-  void _showErrorDialog(String message) {
+
+  void _showLoginSuccessDialog() {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) {
-        Future.delayed(const Duration(seconds: 2), () {
-          Navigator.of(context).pop();
-        });
-        return AlertDialog(
-          backgroundColor: Colors.redAccent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.warning_amber_rounded, size: 50, color: Colors.white),
-              const SizedBox(height: 12),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+      builder: (_) => WillPopScope(
+        onWillPop: () async => false, // ⛔ disables back button
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            width: 265,
+            height: 226,
+            padding: const EdgeInsets.all(20),
+            decoration: ShapeDecoration(
+              color: const Color(0xFF101010),
+              shape: RoundedRectangleBorder(
+                side: const BorderSide(
+                  width: 0.5,
+                  color: Color(0xFFFEEB89),
+                ),
+                borderRadius: BorderRadius.circular(22),
               ),
-            ],
+              shadows: const [
+                BoxShadow(
+                  color: Color(0x3F000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Icon(Icons.check_circle, size: 60, color: Color(0xFFFEEB89)),
+                const Text(
+                  'Login Successful !',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(builder: (_) => DashBoardScreen()),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFEEB89),
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    child: Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showGradientErrorDialog(BuildContext context, String message) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.charcoal,
+                  AppColors.charcoalDark,
+                ],
+              ),
+            ),
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Error',
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Urbanist',
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Text(
+                  message,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontFamily: 'Urbanist',
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 25),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.yellowHead,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    minimumSize: Size(100, 40),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(
+                    'OK',
+                    style: TextStyle(
+                      color: AppColors.charcoalDark,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Urbanist',
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
     );
   }
 
-  void _showLoginSuccessDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Container(
-          width: 265,
-          height: 226,
-          padding: const EdgeInsets.all(20),
-          decoration: ShapeDecoration(
-            color: const Color(0xFF101010),
-            shape: RoundedRectangleBorder(
-              side: const BorderSide(
-                width: 0.5,
-                color: Color(0xFFFEEB89),
-              ),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            shadows: const [
-              BoxShadow(
-                color: Color(0x3F000000),
-                blurRadius: 4,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Icon(Icons.check_circle, size: 60, color: Color(0xFFFEEB89)),
-              const Text(
-                'Login Successful',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => DashBoardScreen()),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Color(0xFFFEEB89),
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                  child: Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {

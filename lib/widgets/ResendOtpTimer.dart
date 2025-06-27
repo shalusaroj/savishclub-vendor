@@ -6,9 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'coloors.dart';
 
 class ResendOtpTimer extends StatefulWidget {
-  final String email; // ✅ Use String instead of TextEditingController
+  final String email;
+  final bool isVerifying;
 
-  const ResendOtpTimer({super.key, required this.email});
+  const ResendOtpTimer({
+    super.key,
+    required this.email,
+    required this.isVerifying,
+  });
 
   @override
   State<ResendOtpTimer> createState() => _ResendOtpTimerState();
@@ -22,7 +27,6 @@ class _ResendOtpTimerState extends State<ResendOtpTimer> {
   @override
   void initState() {
     super.initState();
-    print('ResendOtpTimer initialized with email: ${widget.email}'); // ✅ Log email
     _startTimer();
   }
 
@@ -48,9 +52,7 @@ class _ResendOtpTimerState extends State<ResendOtpTimer> {
   }
 
   Future<void> _resendOtp() async {
-    final email = widget.email.trim(); // ✅ Use the passed email
-
-    print('🔁 Resending OTP to: $email');
+    final email = widget.email.trim();
 
     const url = 'https://www.savieshclub.com/restapi/vendor/forgotpassword.php';
 
@@ -67,9 +69,9 @@ class _ResendOtpTimerState extends State<ResendOtpTimer> {
         body: json.encode({'email': email}),
       );
 
-      Navigator.of(context).pop(); // Close loading indicator
-
-      print('📨 OTP API Response: ${response.body}');
+      if (mounted) {
+        Navigator.of(context).pop(); // Close loader
+      }
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -78,47 +80,41 @@ class _ResendOtpTimerState extends State<ResendOtpTimer> {
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString('saved_email', email);
 
-          _showThemedDialog(
-            icon: Icons.check_circle,
-            iconColor: Colors.green,
-            title: 'Success',
-            message: data['message'],
-            buttonText: 'Proceed',
-            onPressed: () {
-              Navigator.of(context).pop();
-              _restartTimer();
-            },
-          );
+          if (mounted) {
+            _showDialog(
+              context,
+              title: 'Success',
+              content: data['message'],
+              onOkay: _restartTimer, // No extra pop here
+            );
+          }
         } else {
-          _showThemedDialog(
-            icon: Icons.error_outline,
-            iconColor: Colors.red,
-            title: 'Error',
-            message: data['message'],
-            buttonText: 'OK',
-            onPressed: () => Navigator.of(context).pop(),
-          );
+          if (mounted) {
+            _showDialog(
+              context,
+              title: 'Error',
+              content: data['message'],
+            );
+          }
         }
       } else {
-        _showThemedDialog(
-          icon: Icons.error_outline,
-          iconColor: Colors.red,
-          title: 'Error',
-          message: 'Failed to send OTP. Please try again.',
-          buttonText: 'OK',
-          onPressed: () => Navigator.of(context).pop(),
-        );
+        if (mounted) {
+          _showDialog(
+            context,
+            title: 'Error',
+            content: 'Failed to send OTP. Please try again.',
+          );
+        }
       }
     } catch (e) {
-      Navigator.of(context).pop();
-      _showThemedDialog(
-        icon: Icons.error_outline,
-        iconColor: Colors.red,
-        title: 'Error',
-        message: 'An error occurred: $e',
-        buttonText: 'OK',
-        onPressed: () => Navigator.of(context).pop(),
-      );
+      if (mounted) {
+        Navigator.of(context).pop(); // Close loader
+        _showDialog(
+          context,
+          title: 'Error',
+          content: 'An error occurred: $e',
+        );
+      }
     }
   }
 
@@ -130,90 +126,106 @@ class _ResendOtpTimerState extends State<ResendOtpTimer> {
     _startTimer();
   }
 
-  void _showThemedDialog({
-    required IconData icon,
-    required Color iconColor,
-    required String title,
-    required String message,
-    required String buttonText,
-    required VoidCallback onPressed,
-  }) {
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.all(20),
-          decoration: ShapeDecoration(
-            color: const Color(0xFF101010),
-            shape: RoundedRectangleBorder(
-              side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            shadows: const [
-              BoxShadow(
-                color: Color(0x3F000000),
-                blurRadius: 4,
-                offset: Offset(0, 4),
-              )
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 80, color: iconColor),
-              const SizedBox(height: 20),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+      builder: (context) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            width: 265,
+            padding: const EdgeInsets.all(20),
+            decoration: ShapeDecoration(
+              color: const Color(0xFF101010),
+              shape: RoundedRectangleBorder(
+                side: const BorderSide(
+                  width: 0.5,
                   color: Color(0xFFFEEB89),
                 ),
+                borderRadius: BorderRadius.circular(22),
               ),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                style: const TextStyle(color: Colors.white),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFEEB89),
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              shadows: const [
+                BoxShadow(
+                  color: Color(0x3F000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.check_circle,
+                  size: 60,
+                  color: Color(0xFFFEEB89),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  content,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 14,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pop(); // Closes dialog
+                    if (onOkay != null) onOkay();
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.black,
+                    backgroundColor: const Color(0xFFFEEB89),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'OK',
+                    style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
-                onPressed: onPressed,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Text(buttonText, style: const TextStyle(fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final bool canResend = _isButtonEnabled && !widget.isVerifying;
+
     return Center(
       child: TextButton(
-        onPressed: _isButtonEnabled ? _resendOtp : null,
+        onPressed: canResend ? _resendOtp : null,
         child: Text(
           _isButtonEnabled ? "Resend OTP" : "Resend in $_secondsRemaining s",
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
             fontFamily: 'Urbanist',
-            color: _isButtonEnabled
-                ? AppColors.yellowHead
-                : const Color(0xFF999999),
+            color: canResend ? AppColors.yellowHead : const Color(0xFF999999),
           ),
         ),
       ),

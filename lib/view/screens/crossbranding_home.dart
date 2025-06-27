@@ -10,7 +10,9 @@ import '../../widgets/coloors.dart';
 import 'dashbord.dart';
 
 class CrossBrandingHome extends StatefulWidget {
-  const CrossBrandingHome({super.key});
+  final int initialTabIndex;
+
+  const CrossBrandingHome({Key? key, this.initialTabIndex = 0}) : super(key: key);
 
   @override
   _CrossBrandingHomeState createState() => _CrossBrandingHomeState();
@@ -30,7 +32,9 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
   List<Map<String, dynamic>> myRequests = [];
   List<Map<String, dynamic>> requestsReceived = [];
   List<Map<String, dynamic>> runningOtherVendors = [];
-  bool isLoading = true; //
+  int currentTabIndex = 0;
+
+  bool isLoading = true;
   int limit = 5;
   int offset = 0;
   bool hasMoreData = true;
@@ -39,13 +43,8 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
   String _selectedStatusFilter = 'all';
   bool _isInviteProcessing = false;
 
-  void cancelInviteForRequest(int index) {
-    String approvalId = myRequests[index]['id'].toString();
-    print("📤 Canceling Invite for Approval ID: $approvalId");
-    cancelInvite(approvalId, index); // Pass the index too
-  }
 
-  Future<void> cancelInvite(String approvalId, int index) async {
+  Future<bool> cancelInvite(String approvalId) async {
     final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/cancel_invite.php';
 
     final Map<String, String> requestBody = {
@@ -68,21 +67,14 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
 
       if (response.statusCode == 200) {
         print("✅ Response Body: ${response.body}");
-
-        // Remove locally from myRequests
-        setState(() {
-          if (index >= 0 && index < myRequests.length) {
-            myRequests.removeAt(index);
-            print("✅ Invite removed from myRequests at index $index");
-          }
-        });
-
+        return true; // ✅ success
       } else {
         print("❌ Failed to cancel invite. Status Code: ${response.statusCode}");
-        print("❌ Error Response Body: ${response.body}");
+        return false; // ❌ failure
       }
     } catch (error) {
       print("⚠️ Error in cancelInvite API: $error");
+      return false; // ❌ failure
     }
   }
 
@@ -90,15 +82,21 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
   Future<bool> deleteCoupon(String couponId) async {
     final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/deleteCoupon.php';
 
+    final Map<String, String> body = {
+      'coupon_id': couponId,
+    };
+
     try {
+      // 🔍 Log the request body
+      print("📤 Sending DELETE request to: $apiUrl");
+      print("🧾 Request Body: $body");
+
       final response = await http.post(
         Uri.parse(apiUrl),
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
-        body: {
-          'coupon_id': couponId,
-        },
+        body: body,
       );
 
       if (response.statusCode == 200) {
@@ -106,7 +104,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
         return true;
       } else {
         print("❌ Failed to delete coupon. Status Code: ${response.statusCode}");
-        print("Response body: ${response.body}");
+        print("📥 Response Body: ${response.body}");
         return false;
       }
     } catch (e) {
@@ -254,13 +252,13 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
     }
   }
 
-  Future<void> rejectInvite(int approvalId, String rejectionReason) async {
+  Future<void> rejectInvite(BuildContext context, int approvalId, String rejectionReason, int index) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
     if (vendorId == null || vendorId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+        const SnackBar(content: Text('Vendor ID not found. Please log in again.')),
       );
       return;
     }
@@ -272,7 +270,6 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
       'rejection_reason': rejectionReason,
     };
 
-    // 🟡 Log the request body for debugging
     print("📤 Sending Reject Invite Request:");
     print("➡️ URL: $url");
     print("➡️ Body: $requestBody");
@@ -285,24 +282,67 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
       );
 
       print("✅ Reject Response for ID $approvalId: ${response.statusCode} - ${response.body}");
+
+      if (response.statusCode == 200) {
+        final responseData = jsonDecode(response.body);
+        if (responseData['status'] == 'success') {
+          setState(() {
+            requestsReceived[index]["approval_status"] = "rejected";
+            requestsReceived[index]["approval_rejection_reason"] = rejectionReason;
+          });
+
+          // ✅ Show custom success dialog
+          _showDialog(
+            context,
+            title: "Invite Rejected",
+            content: "You have successfully rejected this invite.",
+            onOkay: () {
+              Navigator.of(context).pop(); // Close BottomSheet after dialog
+            },
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(responseData['message'] ?? 'Failed to reject.')),
+          );
+        }
+      }
+      else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Server error. Please try again later.")),
+        );
+      }
     } catch (error) {
       print("❌ Error Rejecting Invite: $error");
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Something went wrong. Try again.")),
+      );
     }
   }
+
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 5, vsync: this, initialIndex: widget.initialTabIndex);
+    currentTabIndex = widget.initialTabIndex;
+
+    _tabController.addListener(() {
+      if (!_tabController.indexIsChanging) {
+        setState(() {
+          currentTabIndex = _tabController.index;
+        });
+      }
+    });
+
     offset = 0;
     fetchVendorCoupons(newOffset: 0);
 
-    _requestsReceivedController =ScrollController();
+    _requestsReceivedController = ScrollController();
     _myRequestsController = ScrollController();
-    _runningCouponsController =ScrollController();
-    _pendingApprovalController =ScrollController();
-    _myActiveCouponsController= ScrollController();
-    // Attach scroll listeners to controllers
+    _runningCouponsController = ScrollController();
+    _pendingApprovalController = ScrollController();
+    _myActiveCouponsController = ScrollController();
+
     _requestsReceivedController.addListener(() => _scrollListener(_requestsReceivedController));
     _myRequestsController.addListener(() => _scrollListener(_myRequestsController));
     _runningCouponsController.addListener(() => _scrollListener(_runningCouponsController));
@@ -374,90 +414,66 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                   ),
                 ),
                 SizedBox(height: 35,),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        onChanged: (value) {
-                          setState(() {
-                            _searchQuery = value.toLowerCase();
-                          });
-                        },
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          hintText: 'Search by shop name',
-                          hintStyle: const TextStyle(color: Colors.white54),
-                          filled: true,
-                          fillColor: const Color(0xFF303030),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(30),
-                            borderSide: BorderSide.none,
+                // Show search and filter only on tabs 0, 1, and 4
+                if (currentTabIndex != 3) // Don't show anything on Tab 3
+                  Row(
+                    children: [
+                      // ✅ Show search bar on tabs 0, 1, 2, 4 (not 3)
+                      Expanded(
+                        child: TextField(
+                          onChanged: (value) {
+                            setState(() {
+                              _searchQuery = value.toLowerCase();
+                            });
+                          },
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            hintText: 'Search by shop name',
+                            hintStyle: const TextStyle(color: Colors.white54),
+                            filled: true,
+                            fillColor: const Color(0xFF303030),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(30),
+                              borderSide: BorderSide.none,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                            prefixIcon: const Icon(Icons.search, color: Color(0xFFB27B2B)),
                           ),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                          prefixIcon: const Icon(Icons.search, color: Color(0xFFB27B2B)),
                         ),
                       ),
-                    ),
-                    PopupMenuButton<String>(
-                      color: const Color(0xFF101010),
-                      onSelected: (value) {
-                        setState(() {
-                          _selectedStatusFilter = value;
-                        });
-                      },
-                      itemBuilder: (BuildContext context) => [
-                        PopupMenuItem(
-                          value: 'all',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text('All', style: TextStyle(color: Color(0xFFB27B2B))),
-                              Divider(color: Color(0xFFB27B2B)),
+
+                      const SizedBox(width: 10),
+
+                      // ✅ Show filter only on tabs 0, 1, 4 (not 2, not 3)
+                      if (currentTabIndex != 2)
+                        Container(
+                          width: 47,
+                          height: 47,
+                          decoration: const ShapeDecoration(
+                            color: Color(0xFF303030),
+                            shape: OvalBorder(),
+                          ),
+                          child: PopupMenuButton<String>(
+                            color: const Color(0xFF101010),
+                            icon: const Icon(Icons.filter_list, color: Color(0xFFB27B2B)),
+                            onSelected: (value) {
+                              setState(() {
+                                _selectedStatusFilter = value;
+                              });
+                            },
+                            itemBuilder: (BuildContext context) => [
+                              const PopupMenuItem(value: 'all', child: Text('All', style: TextStyle(color: Color(0xFFB27B2B)))),
+                              const PopupMenuItem(value: 'pending', child: Text('Pending', style: TextStyle(color: Color(0xFFB27B2B)))),
+                              const PopupMenuItem(value: 'approved', child: Text('Approved', style: TextStyle(color: Color(0xFFB27B2B)))),
+                              const PopupMenuItem(value: 'rejected', child: Text('Rejected', style: TextStyle(color: Color(0xFFB27B2B)))),
                             ],
                           ),
                         ),
-                        PopupMenuItem(
-                          value: 'pending',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text('Pending', style: TextStyle(color: Color(0xFFB27B2B))),
-                              Divider(color: Color(0xFFB27B2B)),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'approved',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text('Approved', style: TextStyle(color: Color(0xFFB27B2B))),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'rejected',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text('Rejected', style: TextStyle(color: Color(0xFFB27B2B))),
-                            ],
-                          ),
-                        ),
-                      ],
-                      child: Container(
-                        width: 47,
-                        height: 47,
-                        margin: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: const ShapeDecoration(
-                          color: Color(0xFF303030),
-                          shape: OvalBorder(),
-                        ),
-                        child: const Icon(Icons.filter_list, color: Color(0xFFB27B2B)),
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+
+
+
 
                 const SizedBox(height:10),
 
@@ -480,7 +496,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                 const SizedBox(height:20),
                 Expanded(
                   child: isLoading
-                      ? const Center(child: CircularProgressIndicator())
+                      ?  Center(child: CircularProgressIndicator(color:AppColors.yellowHead))
                       : TabBarView(
                     controller: _tabController,
                     children: [
@@ -569,13 +585,36 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
   Widget _buildRequestsTab() {
     List<Map<String, dynamic>> filteredRequests = requestsReceived.where((request) {
       final shopName = (request["requested_by_vendor"] ?? "").toString().toLowerCase();
-      final status = (request["status"] ?? "").toString().toLowerCase();
+      final status = (request["approval_status"] ?? "").toString().toLowerCase();
 
       final matchesSearch = shopName.contains(_searchQuery.toLowerCase());
       final matchesFilter = _selectedStatusFilter == 'all' || status == _selectedStatusFilter.toLowerCase();
 
       return matchesSearch && matchesFilter;
     }).toList();
+
+    bool isZeroOrNull(dynamic value) {
+      if (value == null) return true;
+      if (value is String) {
+        // Trim whitespace and check for common zero string representations
+        final trimmedValue = value.trim();
+        if (trimmedValue == "0" || trimmedValue == "0.0" || trimmedValue == "0.00") {
+          return true;
+        }
+        // Attempt to parse as double for more general number strings
+        try {
+          return double.parse(trimmedValue) == 0.0;
+        } catch (e) {
+          // If parsing fails, it's not a numeric zero string we care about hiding
+          return false;
+        }
+      }
+      if (value is num) {
+        return value == 0;
+      }
+      return false; // For other types, don't hide by default
+    }
+
 
     // Show "No requests made yet" if original list is empty and not loading more
     if (requestsReceived.isEmpty && !isLoadingMore) {
@@ -633,7 +672,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
         }
 
         Map<String, dynamic> request = filteredRequests[index];
-        String status = request["status"]?.toLowerCase() ?? "pending";
+        String status = request["approval_status"]?.toLowerCase();
 
         bool isApproved = status == "approved";
         bool isRejected = status == "rejected";
@@ -703,7 +742,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                         ),
                       ),
                       TextSpan(
-                        text: request["status"] ?? "N/A",
+                        text: request["approval_status"] ?? "N/A",
                         style: const TextStyle(
                           color: Color(0xFFFEEB89),
                           fontSize: 14,
@@ -723,11 +762,166 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-                if (isRejected)
-                  Text(
-                    "Rejection Reason: ${request["rejection_reason"] ?? "N/A"}",
-                    style: const TextStyle(fontSize: 16, color: Colors.red),
+
+                if (!isZeroOrNull(request["discount_value"]) || !isZeroOrNull(request["discount_percentage"]))
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (!isZeroOrNull(request["discount_value"]))
+                        Text(
+                          "Discount value  : ₹${request["discount_value"]}",
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        )
+                      else
+                      // Placeholder to maintain spacing if discount_value is hidden
+                        Expanded(child: Container()), // Use Expanded to correctly fill space
+
+                      if (!isZeroOrNull(request["discount_percentage"]))
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            Text(
+                              "${request["discount_percentage"]} %",
+                              style: TextStyle(
+                                color: const Color(0xFF03B60C),
+                                fontSize: 20,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              "Discount",
+                              style: TextStyle(
+                                color: const Color(0xFFE6E6E6),
+                                fontSize: 12,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                      // Placeholder to maintain spacing if discount_percentage is hidden
+                        Expanded(child: Container()), // Use Expanded to correctly fill space
+                    ],
                   ),
+
+
+                const SizedBox(height: 10),
+
+                if (!isZeroOrNull(request["discount_type"])) ...[
+                  Text(
+                    "Discount Type: ${request["discount_type"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+
+
+                if (!isZeroOrNull(request["value_coupon_type"])) ...[
+                  Text(
+                    "Value Coupon Type: ${request["value_coupon_type"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["product_name"])) ...[
+                  Text(
+                    "Product Name: ${request["product_name"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["service_name"])) ...[
+                  Text(
+                    "Service Name: ${request["service_name"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+
+                if (!isZeroOrNull(request["approval_rejection_reason"])) ...[
+                  Text(
+                    "Rejection Reason: ${request["approval_rejection_reason"]}",
+                    style: const TextStyle(
+                      color: Color(0xFFC70000),
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["original_price"])) ...[
+                  Text(
+                    "Original Price: ${request["original_price"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["discounted_price"])) ...[
+                  Text(
+                    "Discounted Price: ${request["discounted_price"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["description"])) ...[
+                  Text(
+                    "Description: ${request["description"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+
                 const SizedBox(height: 13),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -765,7 +959,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                                 return;
                               }
 
-                              int approvalId = request["id"];
+                              int approvalId = request["approval_id"];
 
                               showModalBottomSheet(
                                 context: context,
@@ -798,7 +992,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                           SizedBox(width: 70,),
                           OutlinedButton(
                             onPressed: () {
-                              int approvalId = request["id"];
+                              int approvalId = request["approval_id"];
 
                               showModalBottomSheet(
                                 context: context,
@@ -810,11 +1004,15 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                                 builder: (context) {
                                   return RejectReasonBottomSheet(
                                     approvalId: approvalId,
-                                    onReject: (reason) {
-                                      setState(() {
-                                        requestsReceived[index]["status"] = "rejected";
-                                        requestsReceived[index]["rejection_reason"] = reason;
-                                      });
+                                    onReject: (rejectionReason) async {
+                                      // // 🔄 Update local state
+                                      // setState(() {
+                                      //   requestsReceived[index]["approval_status"] = "rejected";
+                                      //   requestsReceived[index]["rejection_reason"] = reason;
+                                      // });
+
+                                      // ✅ Call the API to reject invite
+                                      await rejectInvite(context, approvalId, rejectionReason,index);
                                     },
                                   );
                                 },
@@ -867,13 +1065,36 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
     // Filtered list based on search and status filter (case insensitive)
     List<Map<String, dynamic>> filteredRequests = myRequests.where((request) {
       final shopName = (request["approved_by_vendor"] ?? "").toString().toLowerCase();
-      final status = (request["status"] ?? "").toString().toLowerCase();
+      final status = (request["approval_status"] ?? "").toString().toLowerCase();
 
       final matchesSearch = shopName.contains(_searchQuery.toLowerCase());
       final matchesFilter = _selectedStatusFilter == 'all' || status == _selectedStatusFilter.toLowerCase();
 
       return matchesSearch && matchesFilter;
     }).toList();
+
+    bool isZeroOrNull(dynamic value) {
+      if (value == null) return true;
+      if (value is String) {
+        // Trim whitespace and check for common zero string representations
+        final trimmedValue = value.trim();
+        if (trimmedValue == "0" || trimmedValue == "0.0" || trimmedValue == "0.00") {
+          return true;
+        }
+        // Attempt to parse as double for more general number strings
+        try {
+          return double.parse(trimmedValue) == 0.0;
+        } catch (e) {
+          // If parsing fails, it's not a numeric zero string we care about hiding
+          return false;
+        }
+      }
+      if (value is num) {
+        return value == 0;
+      }
+      return false; // For other types, don't hide by default
+    }
+
 
     // Show "No requests sent yet" if original list is empty
     if (myRequests.isEmpty) {
@@ -922,7 +1143,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
       itemCount: filteredRequests.length,
       itemBuilder: (context, index) {
         final request = filteredRequests[index];
-        String status = (request["status"] ?? "Pending").toString().toLowerCase();
+        String status = (request["approval_status"]).toString().toLowerCase();
         Color statusColor;
 
         if (status == "approved") {
@@ -1057,16 +1278,226 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                     ),
                   ],
                 ),
-                if (status == "rejected")
-                  Text(
-                    "Rejection Reason: ${request["rejection_reason"] ?? "N/A"}",
-                    style: const TextStyle(fontSize: 16, color: Colors.red),
+
+
+
+                if (!isZeroOrNull(request["discount_value"]) || !isZeroOrNull(request["discount_percentage"]))
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (!isZeroOrNull(request["discount_value"]))
+                        Text(
+                          "Discount value  : ₹${request["discount_value"]}",
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        )
+                      else
+                      // Placeholder to maintain spacing if discount_value is hidden
+                        Expanded(child: Container()), // Use Expanded to correctly fill space
+
+                      if (!isZeroOrNull(request["discount_percentage"]))
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            Text(
+                              "${request["discount_percentage"]} %",
+                              style: TextStyle(
+                                color: const Color(0xFF03B60C),
+                                fontSize: 20,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              "Discount",
+                              style: TextStyle(
+                                color: const Color(0xFFE6E6E6),
+                                fontSize: 12,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                      // Placeholder to maintain spacing if discount_percentage is hidden
+                        Expanded(child: Container()), // Use Expanded to correctly fill space
+                    ],
                   ),
+
+
+                const SizedBox(height: 10),
+
+                if (!isZeroOrNull(request["discount_type"])) ...[
+                  Text(
+                    "Discount Type: ${request["discount_type"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+
+
+                if (!isZeroOrNull(request["value_coupon_type"])) ...[
+                  Text(
+                    "Value Coupon Type: ${request["value_coupon_type"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["product_name"])) ...[
+                  Text(
+                    "Product Name: ${request["product_name"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["service_name"])) ...[
+                  Text(
+                    "Service Name: ${request["service_name"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+
+
+                if (!isZeroOrNull(request["original_price"])) ...[
+                  Text(
+                    "Original Price: ${request["original_price"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["discounted_price"])) ...[
+                  Text(
+                    "Discounted Price: ${request["discounted_price"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["description"])) ...[
+                  Text(
+                    "Description: ${request["description"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(request["approval_rejection_reason"])) ...[
+                  Text(
+                    "Rejection Reason: ${request["approval_rejection_reason"]}",
+                    style: const TextStyle(
+                      color: Color(0xFFC70000),
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
-                    onPressed: () => cancelInviteForRequest(myRequests.indexOf(request)),
+                    onPressed: () {
+                      showDialog(
+                        context: context,
+                        builder: (BuildContext dialogContext) {
+                          return AlertDialog(
+                            backgroundColor: Colors.black,
+                            title: const Text(
+                              "Are you sure?",
+                              style: TextStyle(color: AppColors.yellowHead),
+                            ),
+                            content: const Text(
+                              "Do you want to Cancel this coupon?",
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                            actionsAlignment: MainAxisAlignment.center,
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(dialogContext).pop(),
+                                child: const Text("No", style: TextStyle(color: AppColors.yellowHead)),
+                              ),
+                              TextButton(
+                                onPressed: () async {
+                                  Navigator.of(dialogContext).pop();
+
+                                  final approvalId = request['approval_id'].toString(); // 🔁 Make sure key name matches your data
+                                  final success = await cancelInvite(approvalId);
+
+                                  if (success) {
+                                    setState(() {
+                                      myRequests.remove(request);
+                                    });
+
+                                    _showDialog(
+                                      context,
+                                      title: 'Deleted',
+                                      content: 'The coupon has been Canceled successfully.',
+                                      onOkay: () {
+                                        // Optional: any additional action after OK press
+                                      },
+                                    );
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Failed to delete coupon')),
+                                    );
+                                  }
+                                },
+                                child: const Text("Yes", style: TextStyle(color: AppColors.yellowHead)),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                    },
+
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(
                         width: 2,
@@ -1096,6 +1527,29 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
       return shopName.contains(_searchQuery.toLowerCase());
     }).toList();
 
+    bool isZeroOrNull(dynamic value) {
+      if (value == null) return true;
+      if (value is String) {
+        // Trim whitespace and check for common zero string representations
+        final trimmedValue = value.trim();
+        if (trimmedValue == "0" || trimmedValue == "0.0" || trimmedValue == "0.00") {
+          return true;
+        }
+        // Attempt to parse as double for more general number strings
+        try {
+          return double.parse(trimmedValue) == 0.0;
+        } catch (e) {
+          // If parsing fails, it's not a numeric zero string we care about hiding
+          return false;
+        }
+      }
+      if (value is num) {
+        return value == 0;
+      }
+      return false; // For other types, don't hide by default
+    }
+
+
     if (runningOtherVendors.isEmpty) {
       // No coupons at all
       return Column(
@@ -1110,7 +1564,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
           const SizedBox(height: 10),
           const Text(
             "No Accepted Requests Yet",
-            style: TextStyle(color: Colors.white),
+            style: TextStyle(color: AppColors.yellowHead, fontSize: 18, fontWeight: FontWeight.w600),
           ),
         ],
       );
@@ -1194,7 +1648,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                       ),
                     ),
                     Text(
-                      "Expiry Date",
+                      "Coupon Expiry Date",
                       style: TextStyle(
                         color: const Color(0xFF999999),
                         fontSize: 12,
@@ -1242,72 +1696,233 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                     ),
                   ],
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "Available Coupons : ${vendor["available_coupons"]}",
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
+                if (!isZeroOrNull(vendor["discount_value"]) || !isZeroOrNull(vendor["discount_percentage"]))
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (!isZeroOrNull(vendor["discount_value"]))
                         Text(
-                          "${vendor["discount_value"]} Rs",
-                          style: TextStyle(
-                            color: const Color(0xFF03B60C),
-                            fontSize: 20,
+                          "Discount value  : ₹${vendor["discount_value"]}",
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
                             fontFamily: 'Urbanist',
                             fontWeight: FontWeight.w700,
                           ),
-                        ),
-                        Text(
-                          "Discount",
-                          style: TextStyle(
-                            color: const Color(0xFFE6E6E6),
-                            fontSize: 12,
-                            fontFamily: 'Urbanist',
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed:(){
-                      cancelInviteForRequest(runningOtherVendors.indexOf(vendor));
-                      setState(() {
-                        // Remove from both lists
-                        runningOtherVendors.removeAt(index);
-                        if (index < runningOtherVendors.length) {
-                          runningOtherVendors.removeAt(index);
-                        }
-                      });
-                      },
-                    // onPressed: () => ,
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(
-                        width: 2,
-                        color: Color(0xFFB27B2B),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                      foregroundColor: Colors.red,
-                    ),
-                    child: const Text("Cancel", textAlign: TextAlign.center),
+                        )
+                      else
+                      // Placeholder to maintain spacing if discount_value is hidden
+                        Expanded(child: Container()), // Use Expanded to correctly fill space
+
+                      if (!isZeroOrNull(vendor["discount_percentage"]))
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            Text(
+                              "${vendor["discount_percentage"]} %",
+                              style: TextStyle(
+                                color: const Color(0xFF03B60C),
+                                fontSize: 20,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              "Discount",
+                              style: TextStyle(
+                                color: const Color(0xFFE6E6E6),
+                                fontSize: 12,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                      // Placeholder to maintain spacing if discount_percentage is hidden
+                        Expanded(child: Container()), // Use Expanded to correctly fill space
+                    ],
                   ),
-                ),
+
+                const SizedBox(height: 10),
+
+                if (!isZeroOrNull(vendor["discount_type"])) ...[
+                  Text(
+                    "Discount Type: ${vendor["discount_type"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(vendor["value_coupon_type"])) ...[
+                  Text(
+                    "Value Coupon Type: ${vendor["value_coupon_type"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(vendor["product_name"])) ...[
+                  Text(
+                    "Product Name: ${vendor["product_name"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(vendor["service_name"])) ...[
+                  Text(
+                    "Service Name: ${vendor["service_name"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(vendor["rejection_reason"])) ...[
+                  Text(
+                    "Rejection Reason: ${vendor["rejection_reason"]}",
+                    style: const TextStyle(
+                      color: Color(0xFFC70000),
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(vendor["original_price"])) ...[
+                  Text(
+                    "Original Price: ${vendor["original_price"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(vendor["discounted_price"])) ...[
+                  Text(
+                    "Discounted Price: ${vendor["discounted_price"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(vendor["description"])) ...[
+                  Text(
+                    "Description: ${vendor["description"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+                const SizedBox(height: 20),
+                // SizedBox(
+                //   width: double.infinity,
+                //   child: OutlinedButton(
+                //
+                //     onPressed: () {
+                //       showDialog(
+                //         context: context,
+                //         builder: (BuildContext dialogContext) {
+                //           return AlertDialog(
+                //             backgroundColor: Colors.black,
+                //             title: const Text(
+                //               "Are you sure?",
+                //               style: TextStyle(color: AppColors.yellowHead),
+                //             ),
+                //             content: const Text(
+                //               "Do you want to delete this coupon?",
+                //               style: TextStyle(color: Colors.white70),
+                //             ),
+                //             actionsAlignment: MainAxisAlignment.center,
+                //             actions: [
+                //               TextButton(
+                //                 onPressed: () => Navigator.of(dialogContext).pop(),
+                //                 child: const Text("No", style: TextStyle(color: AppColors.yellowHead)),
+                //               ),
+                //               TextButton(
+                //                 onPressed: () async {
+                //                   Navigator.of(dialogContext).pop();
+                //
+                //                   final couponId = vendor['id'].toString(); // 🔁 Make sure key name matches your data
+                //                   final success = await deleteCoupon(couponId);
+                //
+                //                   if (success) {
+                //                     setState(() {
+                //                       runningOtherVendors.remove(vendor);
+                //                     });
+                //
+                //                     _showDialog(
+                //                       context,
+                //                       title: 'Deleted',
+                //                       content: 'The coupon has been deleted successfully.',
+                //                       onOkay: () {
+                //                         // Optional: any additional action after OK press
+                //                       },
+                //                     );
+                //                   } else {
+                //                     ScaffoldMessenger.of(context).showSnackBar(
+                //                       const SnackBar(content: Text('Failed to delete coupon')),
+                //                     );
+                //                   }
+                //                 },
+                //                 child: const Text("Yes", style: TextStyle(color: AppColors.yellowHead)),
+                //               ),
+                //             ],
+                //           );
+                //         },
+                //       );
+                //     },
+                //
+                //     // onPressed: () => ,
+                //     style: OutlinedButton.styleFrom(
+                //       side: const BorderSide(
+                //         width: 2,
+                //         color: Color(0xFFB27B2B),
+                //       ),
+                //       shape: RoundedRectangleBorder(
+                //         borderRadius: BorderRadius.circular(26),
+                //       ),
+                //       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                //       foregroundColor: Colors.red,
+                //     ),
+                //     child: const Text("Delete", textAlign: TextAlign.center),
+                //   ),
+                // ),
               ],
             ),
           ),
@@ -1340,7 +1955,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
           const SizedBox(height: 10),
           const Text(
             "No Coupons Active yet",
-            style: TextStyle(color: Colors.white),
+            style: TextStyle(color: AppColors.yellowHead, fontSize: 18, fontWeight: FontWeight.w600),
           ),
         ],
       );
@@ -1374,6 +1989,29 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
       itemBuilder: (context, index) {
         final coupon = filteredCoupons[index];
         String id = coupon["id"].toString();
+
+        bool isZeroOrNull(dynamic value) {
+          if (value == null) return true;
+          if (value is String) {
+            // Trim whitespace and check for common zero string representations
+            final trimmedValue = value.trim();
+            if (trimmedValue == "0" || trimmedValue == "0.0" || trimmedValue == "0.00") {
+              return true;
+            }
+            // Attempt to parse as double for more general number strings
+            try {
+              return double.parse(trimmedValue) == 0.0;
+            } catch (e) {
+              // If parsing fails, it's not a numeric zero string we care about hiding
+              return false;
+            }
+          }
+          if (value is num) {
+            return value == 0;
+          }
+          return false; // For other types, don't hide by default
+        }
+
 
         final vendorIndex = runningCoupons.indexOf(coupon);
         final vendorName = vendorIndex < runningCoupons.length
@@ -1414,32 +2052,6 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        "Shop Name: ${index < runningCoupons.length ? runningCoupons[index]["original_vendor_name"] ?? "N/A" : "N/A"}",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontFamily: 'Urbanist',
-                          fontWeight: FontWeight.w700,
-                        ),
-                        softWrap: true,
-                        overflow: TextOverflow.visible,
-                      ),
-                    ),
-                    Text(
-                      "Expiry Date",
-                      style: TextStyle(
-                        color: const Color(0xFF999999),
-                        fontSize: 12,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     RichText(
@@ -1466,8 +2078,9 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                         ],
                       ),
                     ),
+
                     Text(
-                      "${runningCoupons[index]["expiry_date"] ?? "N/A"}",
+                      " Coupon Expiry Date",
                       style: TextStyle(
                         color: const Color(0xFF999999),
                         fontSize: 12,
@@ -1475,6 +2088,8 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                         fontWeight: FontWeight.w500,
                       ),
                     ),
+
+
                   ],
                 ),
                 Row(
@@ -1489,141 +2104,232 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
+                    Text(
+                      "${runningCoupons[index]["expiry_date"] ?? "N/A"}",
+                      style: TextStyle(
+                        color: const Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+                if (!isZeroOrNull(coupon["discount_value"]) || !isZeroOrNull(coupon["discount_percentage"]))
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (!isZeroOrNull(coupon["discount_value"]))
                         Text(
-                          "${runningCoupons[index]["discount_value"]}%",
-                          style: TextStyle(
-                            color: const Color(0xFF03B60C),
-                            fontSize: 20,
+                          "Discount value  : ₹${coupon["discount_value"]}",
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
                             fontFamily: 'Urbanist',
                             fontWeight: FontWeight.w700,
                           ),
-                        ),
-                        Text(
-                          "Discount",
-                          style: TextStyle(
-                            color: const Color(0xFFE6E6E6),
-                            fontSize: 12,
-                            fontFamily: 'Urbanist',
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
+                        )
+                      else
+                      // Placeholder to maintain spacing if discount_value is hidden
+                        Expanded(child: Container()), // Use Expanded to correctly fill space
+
+                      if (!isZeroOrNull(coupon["discount_percentage"]))
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            Text(
+                              "${coupon["discount_percentage"]} %",
+                              style: TextStyle(
+                                color: const Color(0xFF03B60C),
+                                fontSize: 20,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              "Discount",
+                              style: TextStyle(
+                                color: const Color(0xFFE6E6E6),
+                                fontSize: 12,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                      // Placeholder to maintain spacing if discount_percentage is hidden
+                        Expanded(child: Container()), // Use Expanded to correctly fill space
+                    ],
+                  ),
+
+
+                const SizedBox(height: 10),
+
+                if (!isZeroOrNull(coupon["discount_type"])) ...[
+                  Text(
+                    "Discount Type: ${coupon["discount_type"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
                     ),
-                  ],
-                ),
-                Text(
-                  "Discount value  : ${runningCoupons[index]["discount_value"]}",
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontFamily: 'Urbanist',
-                    fontWeight: FontWeight.w700,
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(coupon["created_by"])) ...[
+                  Text(
+                    "Created By: ${coupon["created_by"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(coupon["value_coupon_type"])) ...[
+                  Text(
+                    "Value Coupon Type: ${coupon["value_coupon_type"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(coupon["product_name"])) ...[
+                  Text(
+                    "Product Name: ${coupon["product_name"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(coupon["service_name"])) ...[
+                  Text(
+                    "Service Name: ${coupon["service_name"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(coupon["original_price"])) ...[
+                  Text(
+                    "Original Price: ${coupon["original_price"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(coupon["discounted_price"])) ...[
+                  Text(
+                    "Discounted Price: ${coupon["discounted_price"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                if (!isZeroOrNull(coupon["description"])) ...[
+                  Text(
+                    "Description: ${coupon["description"]}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                ],
+
+                SizedBox(height: 8,),
+
+                Container(
+                  width: double.infinity,
+                  height: 38,
+                  decoration: ShapeDecoration(
+                    shape: RoundedRectangleBorder(
+                      side: BorderSide(width: 2, color: Color(0xFFB27B2B)),
+                      borderRadius: BorderRadius.circular(26),
+                    ),
+                  ),
+                  child: TextButton(
+                    onPressed: _isInviteProcessing
+                        ? null
+                        : () async {
+                      setState(() => _isInviteProcessing = true);
+                      try {
+                        List<dynamic>? vendors = await fetchNearbyVendors(context);
+                        if (vendors != null && vendors.isNotEmpty) {
+                          if (mounted) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => VendorListScreen(
+                                  vendors: vendors,
+                                  couponCode: id,
+                                ),
+                              ),
+                            );
+                          }
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text("No vendors found.")),
+                          );
+                        }
+                      } catch (e) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text("Something went wrong.")),
+                        );
+                      } finally {
+                        if (mounted) {
+                          setState(() => _isInviteProcessing = false);
+                        }
+                      }
+                    },
+                    child: Text(
+                      "Invite Merchants",
+                      style: TextStyle(
+                        color: _isInviteProcessing ? Colors.grey : Colors.green,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
                   ),
                 ),
-                SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      width: 154,
-                      height: 38,
-                      decoration: ShapeDecoration(
-                        shape: RoundedRectangleBorder(
-                          side: BorderSide(width: 2, color: Color(0xFFB27B2B)),
-                          borderRadius: BorderRadius.circular(26),
-                        ),
-                      ),
-                      child: TextButton(
-                        onPressed: _isInviteProcessing
-                            ? null
-                            : () async {
-                          setState(() => _isInviteProcessing = true);
-                          try {
-                            List<dynamic>? vendors = await fetchNearbyVendors(context);
-                            if (vendors != null && vendors.isNotEmpty) {
-                              if (mounted) {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => VendorListScreen(
-                                      vendors: vendors,
-                                      couponCode: id,
-                                    ),
-                                  ),
-                                );
-                              }
-                            } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("No vendors found.")),
-                              );
-                            }
-                          } catch (e) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text("Something went wrong.")),
-                            );
-                          } finally {
-                            if (mounted) {
-                              setState(() => _isInviteProcessing = false);
-                            }
-                          }
-                        },
-                        child: Text(
-                          "Invite Merchants",
-                          style: TextStyle(
-                            color: _isInviteProcessing ? Colors.grey : Colors.green,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 154,
-                      height: 38,
-                      decoration: ShapeDecoration(
-                        shape: RoundedRectangleBorder(
-                          side: BorderSide(width: 2, color: Color(0xFFB27B2B)),
-                          borderRadius: BorderRadius.circular(26),
-                        ),
-                      ),
-                      child: TextButton(
-                        onPressed: () async {
-                          final couponId = coupon['id'].toString();
-                          final success = await deleteCoupon(couponId);
 
-                          if (success) {
-                            setState(() {
-                              // Remove from both lists
-                              runningCoupons.removeAt(index);
-                              if (index < runningCoupons.length) {
-                                runningCoupons.removeAt(index);
-                              }
-                            });
+                SizedBox(height: 6,),
 
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Coupon deleted successfully')),
-                            );
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Failed to delete coupon')),
-                            );
-                          }
-                        },
-                        child: const Text(
-                          "Cancel",
-                          style: TextStyle(
-                            color: Colors.red,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+
+
               ],
             ),
           ),
@@ -1634,6 +2340,8 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
 
   Widget _buildPendingApprovalTab() {
 
+
+
     final filteredPendingCoupons = pendingCoupons.where((coupon) {
       final int index = pendingCoupons.indexOf(coupon);
       final vendorName = (index < pendingCoupons.length
@@ -1641,11 +2349,16 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
           : "")
           .toString()
           .toLowerCase();
-      return vendorName.contains(_searchQuery.toLowerCase());
+
+      final status = (coupon["admin_approval_status"] ?? "pending").toString().toLowerCase();
+      final matchesSearch = vendorName.contains(_searchQuery.toLowerCase());
+      final matchesStatusFilter = _selectedStatusFilter == 'all' || status == _selectedStatusFilter.toLowerCase();
+
+      return matchesSearch && matchesStatusFilter;
     }).toList();
 
+
     if (pendingCoupons.isEmpty) {
-      // No pending coupons at all
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1658,12 +2371,15 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
           const SizedBox(height: 10),
           const Text(
             "No Pending Coupons yet",
-            style: TextStyle(color: Colors.white),
+            style: TextStyle(
+              color: AppColors.yellowHead,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       );
     } else if (filteredPendingCoupons.isEmpty) {
-      // Pending coupons exist but none matched the filter
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1686,9 +2402,23 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
       );
     }
 
-    // Show filtered list
+    bool isZeroOrNull(dynamic value) {
+      if (value == null) return true;
+      if (value is String) {
+        final trimmedValue = value.trim();
+        if (trimmedValue == "0" || trimmedValue == "0.0" || trimmedValue == "0.00") return true;
+        try {
+          return double.parse(trimmedValue) == 0.0;
+        } catch (_) {
+          return false;
+        }
+      }
+      if (value is num) return value == 0;
+      return false;
+    }
+
     return ListView.builder(
-      controller:_pendingApprovalController,
+      controller: _pendingApprovalController,
       padding: const EdgeInsets.all(10),
       itemCount: filteredPendingCoupons.length,
       itemBuilder: (context, index) {
@@ -1707,10 +2437,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
               ],
             ),
             shape: RoundedRectangleBorder(
-              side: const BorderSide(
-                width: 0.5,
-                color: Color(0x5BD4AD55),
-              ),
+              side: const BorderSide(width: 0.5, color: Color(0x5BD4AD55)),
               borderRadius: BorderRadius.circular(14),
             ),
             shadows: const [
@@ -1727,27 +2454,14 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Text(
-                      "Expiry Date",
-                      style: TextStyle(
-                        color: const Color(0xFF999999),
-                        fontSize: 12,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-
+                // Coupon Header
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     RichText(
                       text: TextSpan(
                         children: [
-                          TextSpan(
+                          const TextSpan(
                             text: 'Coupon Code: ',
                             style: TextStyle(
                               color: Colors.white,
@@ -1758,8 +2472,8 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                           ),
                           TextSpan(
                             text: " ${coupon["code"]}",
-                            style: TextStyle(
-                              color: const Color(0xFFFEEB89),
+                            style: const TextStyle(
+                              color: Color(0xFFFEEB89),
                               fontSize: 14,
                               fontFamily: 'Urbanist',
                               fontWeight: FontWeight.w500,
@@ -1768,11 +2482,10 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                         ],
                       ),
                     ),
-
                     Text(
-                      "${coupon["expiry_date"] ?? "N/A"}",
-                      style: TextStyle(
-                        color: const Color(0xFF999999),
+                      "Coupons Expiry Date",
+                      style: const TextStyle(
+                        color: Color(0xFF999999),
                         fontSize: 12,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w500,
@@ -1780,7 +2493,6 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                     ),
                   ],
                 ),
-
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -1793,81 +2505,184 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
-                        Text(
-                          "${coupon["discount_percentage"]} %",
-                          style: TextStyle(
-                            color: const Color(0xFF03B60C),
-                            fontSize: 20,
-                            fontFamily: 'Urbanist',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          "Discount",
-                          style: TextStyle(
-                            color: const Color(0xFFE6E6E6),
-                            fontSize: 12,
-                            fontFamily: 'Urbanist',
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
+                    Text(
+                      "${coupon["expiry_date"] ?? ""}",
+                      style: const TextStyle(
+                        color: Color(0xFF999999),
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
 
-                Text(
-                  "Discount value  : ${coupon["discount_value"]}",
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontFamily: 'Urbanist',
-                    fontWeight: FontWeight.w700,
+                if (!isZeroOrNull(coupon["discount_value"]) || !isZeroOrNull(coupon["discount_percentage"]))
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (!isZeroOrNull(coupon["discount_value"]))
+                        Text(
+                          "Discount value  : ₹${coupon["discount_value"]}",
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        )
+                      else
+                        Expanded(child: Container()),
+
+                      if (!isZeroOrNull(coupon["discount_percentage"]))
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            Text(
+                              "${coupon["discount_percentage"]} %",
+                              style: const TextStyle(
+                                color: Color(0xFF03B60C),
+                                fontSize: 20,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const Text(
+                              "Discount",
+                              style: TextStyle(
+                                color: Color(0xFFE6E6E6),
+                                fontSize: 12,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        Expanded(child: Container()),
+                    ],
                   ),
-                ),
+
+                const SizedBox(height: 10),
+
+                if (!isZeroOrNull(coupon["discount_type"]))
+                  Row(
+                    children: [
+                      Text("Discount Type: ${coupon["discount_type"]}", style: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+                    ],
+                  ),
+                if (!isZeroOrNull(coupon["created_by"]))
+                  Text("distribution_expiry_date: ${coupon["distribution_expiry_date"]}", style: const TextStyle(color: Colors.grey, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+                if (!isZeroOrNull(coupon["vendor_shop_name"]))
+                  Text("Vendor Shop: ${coupon["vendor_shop_name"]}", style: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+                if (!isZeroOrNull(coupon["value_coupon_type"]))
+                  Text("Value Coupon Type: ${coupon["value_coupon_type"]}", style: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+                if (!isZeroOrNull(coupon["product_name"]))
+                  Text("Product Name: ${coupon["product_name"]}", style: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+                if (!isZeroOrNull(coupon["service_name"]))
+                  Text("Service Name: ${coupon["service_name"]}", style: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+
+                if (!isZeroOrNull(coupon["admin_approval_status"])) ...[
+                      () {
+                    final status = (coupon["admin_approval_status"]).toString().toLowerCase();
+                    Color statusColor;
+                    if (status == "approved") {
+                      statusColor = Colors.green;
+                    } else if (status == "rejected") {
+                      statusColor = Colors.red;
+                    } else {
+                      statusColor = Colors.orange;
+                    }
+
+                    return Text(
+                      "Admin Approval Status: ${status[0].toUpperCase()}${status.substring(1)}",
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    );
+                  }(),
+                ],
+
+                if (!isZeroOrNull(coupon["rejection_reason"]))
+                  Text("Rejection Reason: ${coupon["rejection_reason"]}", style: const TextStyle(color: Color(0xFFC70000), fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+
+                if (!isZeroOrNull(coupon["original_price"]))
+                  Text("Original Price: ${coupon["original_price"]}", style: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+
+                if (!isZeroOrNull(coupon["discounted_price"]))
+                  Text("Discounted Price: ${coupon["discounted_price"]}", style: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+
+                if (!isZeroOrNull(coupon["description"]))
+                  Text("Description: ${coupon["description"]}", style: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
 
                 const SizedBox(height: 20),
 
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
-                    onPressed: () async {
-                      final couponId = coupon['id'].toString();
-                      final success = await deleteCoupon(couponId);
+                    onPressed: () {
+                      showDialog(
+                        context: context,
+                        builder: (BuildContext dialogContext) {
+                          return AlertDialog(
+                            backgroundColor: Colors.black,
+                            title: const Text(
+                              "Are you sure?",
+                              style: TextStyle(color: AppColors.yellowHead),
+                            ),
+                            content: const Text(
+                              "Do you want to delete this coupon?",
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                            actionsAlignment: MainAxisAlignment.center,
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(dialogContext).pop(),
+                                child: const Text("No", style: TextStyle(color: AppColors.yellowHead)),
+                              ),
+                              TextButton(
+                                onPressed: () async {
+                                  Navigator.of(dialogContext).pop();
 
-                      if (success) {
-                        setState(() {
-                          // Remove the coupon from both lists
-                          int originalIndex = pendingCoupons.indexOf(coupon);
-                          pendingCoupons.removeAt(originalIndex);
-                          if (originalIndex < pendingCoupons.length) {
-                            pendingCoupons.removeAt(originalIndex);
-                          }
-                        });
+                                  final couponId = coupon['id'].toString();
+                                  final success = await deleteCoupon(couponId);
 
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Coupon deleted successfully')),
-                        );
-                      } else {
+                                  if (success) {
+                                    setState(() {
+                                      pendingCoupons.remove(coupon);
+                                    });
 
-                      }
+                                    _showDialog(
+                                      context,
+                                      title: 'Deleted',
+                                      content: 'The coupon has been deleted successfully.',
+                                      onOkay: () {
+                                        // Optional: any additional action after OK press
+                                      },
+                                    );
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Failed to delete coupon')),
+                                    );
+                                  }
+                                },
+                                child: const Text("Yes", style: TextStyle(color: AppColors.yellowHead)),
+                              ),
+                            ],
+                          );
+                        },
+                      );
                     },
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(
-                        width: 2,
-                        color: Color(0xFFB27B2B),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
-                      ),
+                      side: const BorderSide(width: 2, color: Color(0xFFB27B2B)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
                       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
                       foregroundColor: Colors.red,
                     ),
-                    child: const Text("Cancel", textAlign: TextAlign.center),
+                    child: const Text("Delete", textAlign: TextAlign.center),
                   ),
                 ),
               ],
@@ -1877,6 +2692,58 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
       },
     );
   }
+
+  void _showDialog(BuildContext context, {required String title, required String content, VoidCallback? onOkay}) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false,
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [BoxShadow(color: Color(0x3F000000), blurRadius: 4, offset: Offset(0, 4))],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.check_circle, size: 60, color: Color(0xFFFEEB89)),
+                  const SizedBox(height: 10),
+                  Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                  const SizedBox(height: 8),
+                  Text(content, style: const TextStyle(color: Colors.white70, fontSize: 14), textAlign: TextAlign.center),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
 
 
 

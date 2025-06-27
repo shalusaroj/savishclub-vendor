@@ -28,7 +28,8 @@ class LoginFormFields extends StatefulWidget {
 
 class _LoginFormFieldsState extends State<LoginFormFields> {
   bool _isLoading = false;
-
+  final FocusNode _emailFocusNode = FocusNode(); // Create a FocusNode
+  final FocusNode _PasswordFocusNode = FocusNode();
 
   void _showGradientErrorDialog(BuildContext context, String message) {
     showDialog(
@@ -55,7 +56,7 @@ class _LoginFormFieldsState extends State<LoginFormFields> {
                 Text(
                   'Error',
                   style: TextStyle(
-                    color: AppColors.yellowHead,
+                    color: Colors.red,
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
                     fontFamily: 'Urbanist',
@@ -105,19 +106,19 @@ class _LoginFormFieldsState extends State<LoginFormFields> {
     if (email.isEmpty && password.isEmpty) {
       _showGradientErrorDialog(
         context,
-        'All fields required. Please enter email and password.',
+        'All fields required. Please enter email and password',
       );
       return;
     } else if (email.isEmpty) {
       _showGradientErrorDialog(
         context,
-        'Please enter email.',
+        'Please enter email',
       );
       return;
     } else if (password.isEmpty) {
       _showGradientErrorDialog(
         context,
-        'Please enter password.',
+        'Please enter password',
       );
       return;
     }
@@ -168,11 +169,14 @@ class _LoginFormFieldsState extends State<LoginFormFields> {
               label: 'Username or email',
               keyboardType: TextInputType.emailAddress,
               obscureText: false,
+              focusNode: _emailFocusNode, // Assign the FocusNode
+
             ),
             const SizedBox(height: 24),
 
             PasswordTextField(
               controller: widget.passwordController,
+              focusNode: _PasswordFocusNode, // Pass the FocusNode
             ),
             const SizedBox(height: 12),
 
@@ -187,13 +191,17 @@ class _LoginFormFieldsState extends State<LoginFormFields> {
                     ),
                   );
                 },
-                child: Text(
-                  'Forgot password?',
-                  style: TextStyle(
-                    color: AppColors.yellowHead,
-                    fontSize: AppFontSizes.small,
-                    fontWeight: AppFontWeights.buttonBold,
-                    fontFamily: 'Urbanist',
+                borderRadius: BorderRadius.circular(8), // Optional ripple radius
+                child: Padding(
+                  padding: const EdgeInsets.all(10.0), // 👈 Enlarged tappable area
+                  child: Text(
+                    'Forgot password',
+                    style: TextStyle(
+                      color: AppColors.yellowHead,
+                      fontSize: AppFontSizes.small,
+                      fontWeight: AppFontWeights.buttonBold,
+                      fontFamily: 'Urbanist',
+                    ),
                   ),
                 ),
               ),

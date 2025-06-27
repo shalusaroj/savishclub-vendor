@@ -55,6 +55,8 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
   bool isSubmitting = false;
   DateTime? _selectedDate;
   final _formKey = GlobalKey<FormState>();
+  bool isStatesLoading = false;
+
 
 
 
@@ -1011,13 +1013,13 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                       selectedStateId: _selectedStateId,
                       selectedCity: _selectedCity,
                       selectedCityId: _selectedCityId,
+                      isStatesLoading: isStatesLoading,
+                      isCitiesLoading: isCityLoading,
                       onStateChanged: (int? newStateId, String? newStateName) {
                         setState(() {
                           _selectedStateId = newStateId;
                           _selectedState = newStateName;
                           if (newStateId != null) fetchCities(newStateId);
-                          _selectedCityId = null; // Clear city if state changes
-                          _selectedCity = null;
                         });
                       },
                       onCityChanged: (int? newCityId, String? newCityName) {

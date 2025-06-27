@@ -24,6 +24,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
   Map<String, dynamic>? queryDetails;
   File? _selectedImage;
   bool isSending = false;
+  bool isSendEnabled = false;
   int currentPage = 1;
   bool hasMore = true;
   bool isFetchingMore = false;
@@ -48,6 +49,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _messageController.dispose();
     super.dispose();
   }
 
@@ -77,23 +79,17 @@ class _ChatScreenState extends State<FinacialChatScreen> {
         },
       );
 
-      // 📥 Log response body
-      print("GET Response Body: ${response.body}");
-
       if (response.statusCode == 200) {
-        final data = json.decode(response.body);
+        print("API Response Body: ${response.body}"); // 👈 LOG the response
 
-        if(currentPage==1)
-        {
-          messages.clear();
-        }
+        final data = json.decode(response.body);
+        if (currentPage == 1) messages.clear();
 
         if (data["status"] == "success") {
           final newMessages = [...data["chats"], ...data["documents"]];
 
           setState(() {
             queryDetails ??= data["query"];
-
             if (initialLoad) {
               messages = newMessages;
             } else {
@@ -103,7 +99,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
             messages.sort((a, b) {
               DateTime dateA = DateTime.parse(a["created_at"] ?? a["uploaded_at"]);
               DateTime dateB = DateTime.parse(b["created_at"] ?? b["uploaded_at"]);
-              return dateA.compareTo(dateB); // ASCENDING order: older to newer
+              return dateA.compareTo(dateB);
             });
 
             if (newMessages.length < 10) hasMore = false;
@@ -132,6 +128,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
 
   Future<void> sendMessage() async {
     if (isSending) return;
+
     setState(() => isSending = true);
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -154,21 +151,16 @@ class _ChatScreenState extends State<FinacialChatScreen> {
       "file_url": imageUrl.isNotEmpty ? imageUrl : ""
     };
 
-    final String url =
-        "https://www.savieshclub.com/restapi/vendor/financial-support.php?action=add_chat";
-
-    // 📨 Log request body
-    print("POST Request Body: ${json.encode(requestBody)}");
-
     try {
       final response = await http.post(
-        Uri.parse(url),
-        headers: {"Content-Type": "application/json"},
+        Uri.parse("https://www.savieshclub.com/restapi/vendor/financial-support.php?action=add_chat"),
+        headers: {'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
         body: json.encode(requestBody),
       );
-
-      // 📥 Log response body
-      print("POST Response Body: ${response.body}");
 
       if (response.statusCode == 200) {
         await fetchQueryDetails(initialLoad: true);
@@ -176,6 +168,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
         message = "";
         imageUrl = "";
         previewImageUrl = "";
+        isSendEnabled = false;
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text("Failed to send message")),
@@ -194,7 +187,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
     final pickedFile = await ImagePicker().pickImage(source: source);
     if (pickedFile != null) {
       setState(() => _selectedImage = File(pickedFile.path));
-      uploadImage();
+      await uploadImage();
     }
   }
 
@@ -204,25 +197,19 @@ class _ChatScreenState extends State<FinacialChatScreen> {
 
     try {
       var uri = Uri.parse('https://www.savieshclub.com/restapi/vendor/image.php');
-
-      // 🖼️ Log selected image path
-      print("Uploading image from path: ${_selectedImage!.path}");
-
       var request = http.MultipartRequest('POST', uri)
         ..fields['folder'] = 'uploads'
         ..files.add(await http.MultipartFile.fromPath('image', _selectedImage!.path));
 
       var response = await request.send();
       var responseData = await response.stream.bytesToString();
-
-      // 📥 Log response body
-      print("Image Upload Response: $responseData");
-
       var data = jsonDecode(responseData);
+
       if (data['status'] == 'success') {
         setState(() {
           imageUrl = data['data']['url'];
           previewImageUrl = imageUrl;
+          isSendEnabled = true;
         });
       } else {
         print("Image upload failed: ${data['message'] ?? 'Unknown error'}");
@@ -245,15 +232,12 @@ class _ChatScreenState extends State<FinacialChatScreen> {
             Container(
               height: 350,
               width: 250,
-              child: Image.network(
-                url,
-                fit: BoxFit.fill,
-              ),
+              child: Image.network(url, fit: BoxFit.fill),
             ),
             SizedBox(height: 10),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text("Close", style: TextStyle(color: Colors.white)),
+              child: Text("Close", style: TextStyle(color: Color(0xFFB37C2C))),
             ),
           ],
         ),
@@ -263,10 +247,8 @@ class _ChatScreenState extends State<FinacialChatScreen> {
 
   Widget buildMessageItem(dynamic message) {
     bool isMe = message["sender_type"].toString().toLowerCase() == "vendor";
-    bool isImage = message.containsKey("file_path") &&
-        message["file_path"].toString().isNotEmpty;
-    bool isText = message.containsKey("message") &&
-        message["message"].toString().trim().isNotEmpty;
+    bool isImage = message.containsKey("file_path") && message["file_path"].toString().isNotEmpty;
+    bool isText = message.containsKey("message") && message["message"].toString().trim().isNotEmpty;
 
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
@@ -282,15 +264,10 @@ class _ChatScreenState extends State<FinacialChatScreen> {
           )
               : null,
           color: isMe ? null : Color(0xFF303030),
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(12),
-            bottomLeft: Radius.circular(12),
-            bottomRight: Radius.circular(12),
-          ),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
-          crossAxisAlignment:
-          isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
             if (isImage)
               GestureDetector(
@@ -321,12 +298,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
             SizedBox(height: 5),
             Text(
               message["created_at"] ?? message["uploaded_at"] ?? "",
-              style: TextStyle(
-                color: const Color(0xFF757474),
-                fontSize: 12,
-                fontFamily: 'Urbanist',
-                fontWeight: FontWeight.w400,
-              ),
+              style: TextStyle(color: Color(0xFF757474), fontSize: 12),
             ),
           ],
         ),
@@ -334,10 +306,25 @@ class _ChatScreenState extends State<FinacialChatScreen> {
     );
   }
 
+  String get status => queryDetails?["status"] ?? "No status";
+  Color getStatusColor(String status) {
+    switch (status.toLowerCase()) {
+
+      case "rejected":
+        return Colors.red;
+      case "in progress":
+        return Colors.blue;
+      case "pending":
+        return Colors.amber; // or whatever the current color is
+      default:
+        return Colors.green;
+    }
+  }
+
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      resizeToAvoidBottomInset: true,
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Color(0xFF303030),
@@ -345,8 +332,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
           icon: Icon(Icons.arrow_back_ios, color: Color(0xFFD4AD55), size: 24),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text("Chat with Support",
-            style: TextStyle(fontSize: 18, color: Color(0xFFD4AD55))),
+        title: Text("Chat with Support", style: TextStyle(fontSize: 18, color: Color(0xFFD4AD55))),
       ),
       body: SafeArea(
         child: Column(
@@ -354,9 +340,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
             if (isLoading)
               Expanded(child: Center(child: CircularProgressIndicator()))
             else if (error != null)
-              Expanded(
-                  child: Center(
-                      child: Text("Error: $error", style: TextStyle(color: Colors.white))))
+              Expanded(child: Center(child: Text("Error: $error", style: TextStyle(color: Colors.white))))
             else ...[
                 Padding(
                   padding: EdgeInsets.all(10),
@@ -364,24 +348,28 @@ class _ChatScreenState extends State<FinacialChatScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text("Support Type: ${queryDetails?["support_type"] ?? "N/A"}",
-                          style: TextStyle(
-                              color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+                          style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
                       SizedBox(height: 5),
                       RichText(
                         text: TextSpan(
                           children: [
                             TextSpan(
                                 text: "Description: ",
-                                style: TextStyle(
-                                    color: Color(0xFFE6E6E6), fontWeight: FontWeight.w700)),
+                                style: TextStyle(color: Color(0xFFE6E6E6), fontWeight: FontWeight.w700)),
                             TextSpan(
                                 text: queryDetails?["description"] ?? "N/A",
                                 style: TextStyle(color: Color(0xFF999999))),
                           ],
                         ),
                       ),
-                      Text("Status: ${queryDetails?["status"] ?? "N/A"}",
-                          style: TextStyle(color: Colors.grey)),
+                      Text(
+                        "Status: $status",
+                        style: TextStyle(
+                          color: getStatusColor(status),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
                       Text("Created At: ${queryDetails?["created_at"] ?? "N/A"}",
                           style: TextStyle(color: Color(0xFF999999), fontSize: 12)),
                       Divider(color: Colors.grey[100]),
@@ -390,8 +378,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
                 ),
                 Expanded(
                   child: messages.isEmpty
-                      ? Center(
-                      child: Text("No messages yet.", style: TextStyle(color: Colors.white)))
+                      ? Center(child: Text("No messages yet.", style: TextStyle(color: Colors.white)))
                       : ListView.builder(
                     controller: _scrollController,
                     reverse: true,
@@ -411,8 +398,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
                   children: [
                     GestureDetector(
                       onTap: () => showImagePreviewDialog(previewImageUrl),
-                      child: Image.network(previewImageUrl,
-                          width: 50, height: 50, fit: BoxFit.cover),
+                      child: Image.network(previewImageUrl, width: 50, height: 50, fit: BoxFit.cover),
                     ),
                     SizedBox(width: 10),
                     Text("Image ready to send", style: TextStyle(color: Colors.white)),
@@ -422,6 +408,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
                       onPressed: () => setState(() {
                         previewImageUrl = "";
                         imageUrl = "";
+                        isSendEnabled = _messageController.text.trim().isNotEmpty;
                       }),
                     ),
                   ],
@@ -429,15 +416,17 @@ class _ChatScreenState extends State<FinacialChatScreen> {
               ),
             Container(
               padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.black,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-              ),
               child: Row(
                 children: [
                   Expanded(
                     child: TextField(
                       controller: _messageController,
+                      onChanged: (text) {
+                        setState(() {
+                          message = text.trim();
+                          isSendEnabled = message.isNotEmpty || imageUrl.isNotEmpty;
+                        });
+                      },
                       decoration: InputDecoration(
                         hintText: "Type your message...",
                         filled: true,
@@ -450,33 +439,40 @@ class _ChatScreenState extends State<FinacialChatScreen> {
                           borderRadius: BorderRadius.circular(80),
                           borderSide: BorderSide.none,
                         ),
-                        contentPadding:
-                        EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                       ),
                     ),
                   ),
                   SizedBox(width: 8),
                   GestureDetector(
-                    onTap: () {
-                      message = _messageController.text;
-                      if (message.isNotEmpty || imageUrl.isNotEmpty) {
-                        sendMessage();
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text("Please type a message or attach an image.")),
-                        );
-                      }
+                    onTap: isSendEnabled
+                        ? () {
+                      sendMessage();
+                      setState(() {
+                        isSendEnabled = false;
+                      });
+                    }
+                        : () {
+                      ScaffoldMessenger.of(context).clearSnackBars();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text("Please type a message or attach an image.")),
+                      );
                     },
-                    child: Container(
+                    child: AnimatedContainer(
+                      duration: Duration(milliseconds: 200),
                       width: 49,
                       height: 49,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: LinearGradient(
+                        gradient: isSendEnabled
+                            ? LinearGradient(
                           colors: [Color(0xFFB27B2B), Color(0xFFFFEC8A), Color(0xFFB37C2C)],
+                        )
+                            : LinearGradient(
+                          colors: [Colors.grey.shade800, Colors.grey.shade600],
                         ),
                       ),
-                      child: Icon(Icons.send, color: Color(0xFF777474)),
+                      child: Icon(Icons.send, color: isSendEnabled ? Colors.black : Colors.grey),
                     ),
                   ),
                 ],

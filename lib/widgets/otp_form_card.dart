@@ -20,10 +20,11 @@ class OtpFormCard extends StatefulWidget {
 class _OtpFormCardState extends State<OtpFormCard> {
   final GlobalKey<OtpTextFieldRowState> otpKey = GlobalKey<OtpTextFieldRowState>();
   bool _isVerifying = false;
+  bool _canVerify = true;
 
   Future<bool> _verifyOtp(String otp) async {
     if (otp.isEmpty) {
-      _showSnackBar("OTP is required");
+      _showGradientErrorDialog(context, "OTP is required");
       return false;
     }
 
@@ -45,31 +46,82 @@ class _OtpFormCardState extends State<OtpFormCard> {
       if (response.statusCode == 200 && responseData['status'] == 'success') {
         return true;
       } else {
-        _showSnackBar(responseData['message'] ?? 'Verification failed');
+        _showGradientErrorDialog(context, responseData['message'] ?? 'Verification failed');
         return false;
       }
     } catch (e) {
-      _showSnackBar('Something went wrong. Please try again.');
+      _showGradientErrorDialog(context, 'Something went wrong. Please try again.');
       return false;
     }
   }
 
-  void _showSnackBar(String message) {
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
+  void _showGradientErrorDialog(BuildContext context, String message) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.charcoal,
+                  AppColors.charcoalDark,
+                ],
+              ),
+            ),
+            padding:  EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Error',
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Urbanist',
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Text(
+                  message,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontFamily: 'Urbanist',
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 25),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.charcoalDark,
+                    backgroundColor: AppColors.yellowHead,
+                    textStyle: const TextStyle(fontWeight: FontWeight.bold),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    minimumSize: const Size(100, 40),
+                  ),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _onOtpChanged() {
-    if (_isVerifying) {
+    if (!_canVerify) {
       setState(() {
-        _isVerifying = false;
+        _canVerify = true;
       });
     }
   }
@@ -99,7 +151,7 @@ class _OtpFormCardState extends State<OtpFormCard> {
             ),
             const SizedBox(height: 6),
             Text(
-              "Please check your email to see the verification code",
+              "Please check your registered email for the verification code",
               style: TextStyle(
                 fontSize: AppFontSizes.heading2,
                 fontWeight: AppFontWeights.bottomText,
@@ -109,7 +161,7 @@ class _OtpFormCardState extends State<OtpFormCard> {
             ),
             const SizedBox(height: 30),
             Text(
-              'OTP code',
+              'Enter 4 digit Passcode',
               style: TextStyle(
                 color: const Color(0xFF999999),
                 fontSize: 14,
@@ -118,28 +170,44 @@ class _OtpFormCardState extends State<OtpFormCard> {
               ),
             ),
             const SizedBox(height: 16),
-
             OtpTextFieldRow(
               key: otpKey,
               onChanged: _onOtpChanged,
             ),
-
             const SizedBox(height: 16),
-            ResendOtpTimer(email: widget.email),
+            ResendOtpTimer(email: widget.email, isVerifying: _isVerifying),
             const SizedBox(height: 110),
-
             GradientButton(
               text: 'Verify',
-              onTap: _isVerifying
+              onTap: (_isVerifying || !_canVerify)
                   ? null
                   : () async {
                 setState(() => _isVerifying = true);
                 final otp = otpKey.currentState?.getOtp() ?? '';
                 final verified = await _verifyOtp(otp);
+
                 if (verified && mounted) {
-                  _showSuccessDialog(otp);
+                  _showDialog(
+                    context,
+                    title: 'OTP Verified!',
+                    content: 'OTP verified successfully. You can now reset your password.',
+                    onOkay: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ConfirmPasswordScreen(
+                            email: widget.email,
+                            otp: otp,
+                          ),
+                        ),
+                      );
+                    },
+                  );
                 } else {
-                  setState(() => _isVerifying = false);
+                  setState(() {
+                    _isVerifying = false;
+                    _canVerify = false;
+                  });
                 }
               },
             ),
@@ -149,113 +217,85 @@ class _OtpFormCardState extends State<OtpFormCard> {
     );
   }
 
-  void _showSuccessDialog(String otp) {
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
     showDialog(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: false, // Prevent tap outside to dismiss
       builder: (context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-            side: const BorderSide(color: Color(0xFFFEEB89), width: 0.5),
-          ),
-          backgroundColor: const Color(0xFF101010),
-          child: Container(
-            width: 265,
-            height: 350,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned(
-                  top: 0,
-                  child: Container(
-                    width: 63,
-                    height: 63,
-                    decoration: const ShapeDecoration(
-                      shape: OvalBorder(),
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          Color(0xFFB27B2B),
-                          Color(0xFFFFEC8A),
-                          Color(0xFFB37C2C),
-                        ],
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
-                ),
-                Positioned(
-                  top: 10,
-                  child: Icon(
-                    Icons.check,
-                    size: 34,
-                    color: Colors.black.withOpacity(0.7),
-                  ),
-                ),
-                Positioned.fill(
-                  top: 80,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const SizedBox(height: 20),
-                      const Text(
-                        "Success",
-                        style: TextStyle(
-                          color: Color(0xFFFEEB89),
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          fontFamily: 'Urbanist',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        "OTP verified successfully!\nYou can now change your password.",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Color(0xFFD9D9D9),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w400,
-                          fontFamily: 'Urbanist',
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: 150,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFFEEB89),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(context);
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ConfirmPasswordScreen(
-                                  email: widget.email,
-                                  otp: otp,
-                                ),
-                              ),
-                            );
-                          },
-                          child: const Text(
-                            "Continue",
-                            style: TextStyle(
-                              color: Colors.black,
-                              fontWeight: FontWeight.w600,
-                              fontFamily: 'Urbanist',
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );

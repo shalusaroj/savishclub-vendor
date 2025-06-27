@@ -11,6 +11,26 @@ class LegalQueryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Safely extract status and provide a default
+    String rawStatus = query["status"]?.toString().trim() ?? "Pending";
+    String status = rawStatus.isEmpty ? "Pending" : rawStatus;
+    Color statusColor;
+
+    // Determine color based on status
+    switch (status.toLowerCase()) {
+      case "pending":
+        statusColor = Colors.orange;
+        break;
+      case "rejected":
+        statusColor = Colors.red;
+        break;
+      case "in progress":
+        statusColor = Colors.blueAccent;
+        break;
+      default:
+        statusColor = Colors.green; // default fallback
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Container(
@@ -30,7 +50,6 @@ class LegalQueryCard extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(14),
           ),
-
         ),
         child: Padding(
           padding: const EdgeInsets.all(16.0),
@@ -48,35 +67,36 @@ class LegalQueryCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Row(
-                mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   Container(
-                    width: 84,
-                    height: 26,
                     alignment: Alignment.center,
                     decoration: ShapeDecoration(
                       shape: RoundedRectangleBorder(
-                        side: const BorderSide(
+                        side: BorderSide(
                           width: 1,
-                          color: Color(0xFFD4AD55),
+                          color: statusColor,
                         ),
                         borderRadius: BorderRadius.circular(18),
                       ),
                     ),
-                    child: Text(query["status"] ?? "Unknown",
-                      style: const TextStyle(
-                        color: Color(0xFFD4AD55),
-                        fontSize: 14,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w500,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6.0),
+                      child: Text(
+                        status,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
-                  SizedBox(width: 5,),
+                  SizedBox(width: 5),
                   Text(
                     "Created At: ${query["created_at"] ?? "N/A"}",
                     style: TextStyle(
-                      color: const Color(0xFF999999) /* light-grey */,
+                      color: const Color(0xFF999999),
                       fontSize: 12,
                       fontFamily: 'Urbanist',
                       fontWeight: FontWeight.w500,
@@ -84,9 +104,7 @@ class LegalQueryCard extends StatelessWidget {
                   ),
                 ],
               ),
-
               const SizedBox(height: 8),
-
               Text(
                 "Support Type: ${query["support_type"] ?? "N/A"}",
                 style: TextStyle(
@@ -96,18 +114,14 @@ class LegalQueryCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-
               const SizedBox(height: 8),
-
-
-
               RichText(
                 text: TextSpan(
                   children: [
                     const TextSpan(
                       text: "Description: ",
                       style: TextStyle(
-                        color: const Color(0xFFE6E6E6) /* white */,
+                        color: Color(0xFFE6E6E6),
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w700,
@@ -116,7 +130,7 @@ class LegalQueryCard extends StatelessWidget {
                     TextSpan(
                       text: query["description"] ?? "No Description",
                       style: TextStyle(
-                        color: const Color(0xFF999999) /* light-grey */,
+                        color: Color(0xFF999999),
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w500,
@@ -125,9 +139,7 @@ class LegalQueryCard extends StatelessWidget {
                   ],
                 ),
               ),
-
-              SizedBox(height: 10,),
-
+              SizedBox(height: 10),
               ChatWithSupportButton(
                 onPressed: () {
                   Navigator.push(
@@ -138,10 +150,6 @@ class LegalQueryCard extends StatelessWidget {
                   );
                 },
               ),
-
-
-
-
             ],
           ),
         ),

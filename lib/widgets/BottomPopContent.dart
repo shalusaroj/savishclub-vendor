@@ -36,13 +36,6 @@ class _BottomPopContentState extends State<BottomPopContent> {
       _errorMessage = null;
     });
 
-    if (_pressedButtonIndex == 0) {
-      setState(() {
-        _errorMessage = "Please select a distribution strategy.";
-      });
-      return;
-    }
-
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -58,14 +51,19 @@ class _BottomPopContentState extends State<BottomPopContent> {
       return;
     }
 
-    String distributionStrategy;
+    String distributionStrategy = '';
     String minimumPurchaseValue = '';
 
-    if (_pressedButtonIndex == 1) {
+    if (_pressedButtonIndex == 0) {
+      setState(() {
+        _errorMessage = "Please select a distribution strategy.";
+      });
+      return;
+    } else if (_pressedButtonIndex == 1) {
       distributionStrategy = 'manual';
-    } else {
-      distributionStrategy = 'minimum_purchase_value';
-
+      minimumPurchaseValue = '';
+    } else if (_pressedButtonIndex == 2) {
+      distributionStrategy = ''; // For cURL
       minimumPurchaseValue = _minPurchaseController.text.trim();
 
       if (minimumPurchaseValue.isEmpty) {
@@ -93,11 +91,8 @@ class _BottomPopContentState extends State<BottomPopContent> {
         'approval_id': widget.approvalId.toString(),
         'approved_by_vendor_id': vendorId,
         'distribution_strategy': distributionStrategy,
+        'minimum_purchase_value': minimumPurchaseValue,
       };
-
-      if (_pressedButtonIndex == 2) {
-        body['minimum_purchase_value'] = minimumPurchaseValue;
-      }
 
       print('Sending POST request with body: $body');
 
@@ -117,12 +112,17 @@ class _BottomPopContentState extends State<BottomPopContent> {
 
         if (responseBody['status'] == 'success') {
           if (mounted) {
-            Navigator.of(context).pop(); // close bottom sheet if used
-            Navigator.push(
+            _showDialog(
               context,
-              MaterialPageRoute(
-                builder: (context) => CrossBrandingHome(),
-              ),
+              title: "Success",
+              content: "Invitation accepted successfully.",
+              onOkay: () {
+                Navigator.of(context).pop(); // Close dialog
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (context) => CrossBrandingHome()),
+                );
+              },
             );
           }
         } else {
@@ -141,6 +141,93 @@ class _BottomPopContentState extends State<BottomPopContent> {
       }
     }
   }
+
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
 
   void _showSnackBar(String message) {
     ScaffoldMessenger.of(context).showSnackBar(

@@ -1,5 +1,6 @@
 import 'package:dotted_border/dotted_border.dart';
 import 'package:flutter/material.dart';
+import 'package:savishclub_vendor/widgets/coloors.dart';
 
 import '../view/screens/add_party_screen.dart';
 
@@ -26,14 +27,14 @@ class AddCustomerTile extends StatelessWidget {
         contentPadding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
         leading: DottedBorder(
           borderType: BorderType.Circle,
-          color: Color(0xFFB27B2B),
+          color: AppColors.yellowHead,
           strokeWidth: 2,
           dashPattern: [5, 3],
           child: Container(
             width: 40,
             height: 40,
             decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.transparent),
-            child: Icon(Icons.add, color: Color(0xFFB27B2B)),
+            child: Icon(Icons.add, color: AppColors.yellowHead),
           ),
         ),
         title: Text(

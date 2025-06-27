@@ -76,14 +76,22 @@ class _VendorListScreenState extends State<VendorListScreen> {
           setState(() {
             invitedVendors[approvedByVendorId] = true;
           });
+
+          // ✅ Show success dialog
+          _showDialog(
+            context,
+            title: "Invitation Sent!",
+            content: responseData['message'] ?? "Successfully invited the vendor.",
+          );
         } else {
-          print("❌ Invite Error: ${responseData['message']}");
+          // ❌ Show error dialog for other statuses (like "info" or "error")
+          _showGradientErrorDialog(context, responseData['message'] ?? 'Something went wrong.');
         }
       } else {
-        print("❌ Invite Failed. Status Code: ${response.statusCode}");
+        _showGradientErrorDialog(context, "Server error: ${response.statusCode}");
       }
     } catch (error) {
-      print("⚠️ Invite API Error: $error");
+      _showGradientErrorDialog(context, "API error: $error");
     }
   }
 
@@ -125,13 +133,164 @@ class _VendorListScreenState extends State<VendorListScreen> {
     }
   }
 
+  void _showGradientErrorDialog(BuildContext context, String message) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.charcoal,
+                  AppColors.charcoalDark,
+                ],
+              ),
+            ),
+            padding:  EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Error',
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Urbanist',
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Text(
+                  message,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontFamily: 'Urbanist',
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 25),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.charcoalDark,
+                    backgroundColor: AppColors.yellowHead,
+                    textStyle: const TextStyle(fontWeight: FontWeight.bold),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    minimumSize: const Size(100, 40),
+                  ),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+
+
   @override
   Widget build(BuildContext context) {
     return WillPopScope(
       onWillPop: () async {
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (context) => CrossBrandingHome()),
+          MaterialPageRoute(builder: (context) => CrossBrandingHome(initialTabIndex:3)),
         );
         return false;
       },
@@ -153,7 +312,14 @@ class _VendorListScreenState extends State<VendorListScreen> {
                 padding: EdgeInsets.symmetric(horizontal: MediaQuery.of(context).size.width * 0.04),
                 child: Row(
                   children: [
-                    BackButtonWidget(),
+                    BackButtonWidget(
+                      onPressed: () {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(builder: (context) => CrossBrandingHome(initialTabIndex:3)),
+                        );
+                      },
+                    ),
                     SizedBox(width: 60),
                     Text(
                       'Invite Vendor',
@@ -291,7 +457,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                               ),
                               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                               child: Text(
-                                isInvited ? "Cancel" : "Invite",
+                                isInvited ? "Invited" : "Invite",
                                 style: TextStyle(
                                   color: const Color(0xFF303030),
                                   fontSize: 16,

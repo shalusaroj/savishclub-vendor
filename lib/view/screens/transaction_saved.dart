@@ -169,36 +169,6 @@ class _TransactionSavedScreenState extends State<TransactionSavedScreen> {
               ),
             ),
             SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(left: 8.0,right: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red,
-                        padding: EdgeInsets.symmetric(vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-                      ),
-                      onPressed: () => _navigateToNextScreen(context, "YOU GAVE ₹"),
-                      child: Text("YOU GAVE ₹", style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white)),
-                    ),
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green,
-                        padding: EdgeInsets.symmetric(vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-                      ),
-                      onPressed: () => _navigateToNextScreen(context, "YOU GOT ₹"),
-                      child: Text("YOU GOT ₹", style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
         bottomNavigationBar:Container(

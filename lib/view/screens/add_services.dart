@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart'; // Import image_picker package
 import 'dart:io';
 import 'package:http/http.dart' as http;
@@ -54,9 +56,9 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
   String? _subcategoryId;
   String? _selectedCategory;
   String? _selectedSubcategory;
-  String? _selectedCategoryName;
-  List<Map<String, dynamic>> _categories = [];
-  List<Map<String, dynamic>> _subcategories = [];
+  bool isUploading = false;
+  String? _groupError;
+
   bool _isButtonDisabled = false;
 
 
@@ -70,6 +72,29 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     _fetchVendorCategory();
     fetchGroupData();
   }
+
+  bool validateInputs() {
+    bool ok = true;
+
+    // First clear previous errors
+    _groupError = null;
+    for (var a in _attributes) {
+      a['keyError'] = null;
+    }
+
+    // ── Group selected? ────────────────────────────────────────────
+    if (_selectedGroup == null || _selectedGroup!.isEmpty) {
+      _groupError = 'Please select a group';
+      ok = false;
+    }
+
+
+
+    // Tell Flutter to rebuild so errors appear
+    setState(() {});
+    return ok;
+  }
+
 
   Future<void> _fetchVendorCategory() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -159,8 +184,10 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     final pickedFile = await ImagePicker().pickImage(source: source);
     if (pickedFile != null) {
       setState(() {
-        _selectedImage = File(pickedFile.path); // Set the selected image
-        _selectedImages.add(_selectedImage!); // Optionally add to image list
+        _selectedImage =
+            File(pickedFile.path); // Store the picked file as a File
+        _selectedImages
+            .add(pickedFile.path); // Add the file path (String) to the list
       });
     }
   }
@@ -233,33 +260,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       print('Response Body: ${response.body}');
 
       if (response.statusCode == 200) {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (BuildContext context) {
-            return AlertDialog(
-              backgroundColor: Colors.black, // 👈 Black background
-              title: const Text(
-                'Success',
-                style: TextStyle(color: Colors.white), // 👈 White title
-              ),
-              content: const Text(
-                'Service added successfully',
-                style: TextStyle(color: Colors.white70), // 👈 Light content text
-              ),
-              actions: <Widget>[
-                TextButton(
-                  child: const Text(
-                    'OK',
-                    style: TextStyle(color: Colors.amber), // 👈 Optional: button color
-                  ),
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    Navigator.of(context).pop(true); // Pop again with true
-                  },
-                ),
-              ],
-            );
+        _showDialog(
+          context,
+          title: 'Success',
+          content: 'Service added successfully',
+          onOkay: () {
+            Navigator.of(context).pop(true); // Pop with true to return to previous screen
           },
         );
 
@@ -276,14 +282,14 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
   }
 
   Future<void> fetchServiceData() async {
-    final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/getServiceById.php?serviceid=${widget.serviceId}';
+    const String apiUrl = 'https://www.savieshclub.com/restapi/vendor/getServiceById.php';
 
     setState(() {
       isLoading = true;
     });
 
     try {
-      final response = await http.get(
+      final response = await http.post(
         Uri.parse(apiUrl),
         headers: {
           'Content-Type': 'application/json',
@@ -291,6 +297,9 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           'Pragma': 'no-cache',
           'Expires': '0',
         },
+        body: json.encode({
+          'serviceid': widget.serviceId, // 👈 body added here
+        }),
       );
 
       if (response.statusCode == 200) {
@@ -310,12 +319,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           _subcategoryController.text = service['subcategory'] ?? '';
           _statusController.text = service['status'] ?? '';
           _selectedLocation = service['location'] ?? '';
-          _RpriceController.text = service['r_price'].toString() ?? '';
-          _SpriceController.text = service['d_price'].toString() ?? '';
+          _RpriceController.text = service['r_price'].toString();
+          _SpriceController.text = service['d_price'].toString();
           _servicecategoryController.text = service['servcategory'] ?? '';
-          _stockNumbController.text = service['quantity'].toString() ?? '';
+          _stockNumbController.text = service['quantity'].toString();
 
-          // Image list
+          // Handle media
           if (service['media'] != null && service['media'].isNotEmpty) {
             setState(() {
               uploadedImageUrls = List<String>.from(
@@ -325,7 +334,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
             print("Service Image URLs: $uploadedImageUrls");
           }
 
-          // Attributes
+          // Handle attributes
           final attributesData = service['attributes'];
           if (attributesData != null && attributesData is List && attributesData.isNotEmpty) {
             _hasAttributes = true;
@@ -336,8 +345,8 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                 'price': attr['price']?.toString() ?? '',
                 'unit': attr['unit'] ?? '',
                 'description': attr['attribute_description'] ?? '',
-                'image': attr['attribute_image'], // Optional, if you handle it
-                'sort_order': attr['sort_order'], // Optional
+                'image': attr['attribute_image'],
+                'sort_order': attr['sort_order'],
               }),
             );
           } else {
@@ -363,20 +372,64 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     }
   }
 
+  void _showImagePickerOptions(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF101010), // Black background
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo, color: Color(0xFFFEEB89)), // Yellow icon
+              title: const Text(
+                'Pick from Gallery',
+                style: TextStyle(color: Color(0xFFFEEB89)), // Yellow text
+              ),
+              onTap: () async {
+                Navigator.pop(context);
+                await _pickImage(ImageSource.gallery);
+                if (_selectedImage != null) {
+                  uploadImage();
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: Color(0xFFFEEB89)),
+              title: const Text(
+                'Take a Photo',
+                style: TextStyle(color: Color(0xFFFEEB89)),
+              ),
+              onTap: () async {
+                Navigator.pop(context);
+                await _pickImage(ImageSource.camera);
+                if (_selectedImage != null) {
+                  uploadImage();
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
+        );
+      },
+    );
+  }
+
+
   Future<void> uploadImage() async {
     if (_selectedImage == null) return;
 
-    setState(() => isLoading = true);
-
+    setState(() => isUploading = true); // ✅ Only for image uploading
     try {
-
       int originalSize = _selectedImage!.lengthSync();
       print("Original Image Size: ${originalSize / 1024} KB");
 
-      // Compress the image using the ImageCompressor class
-      File compressedFile = await ImageCompressor.compressImage(_selectedImage!);
+      File compressedFile =
+      await ImageCompressor.compressImage(_selectedImage!);
 
-      // Print compressed image size
       int compressedSize = compressedFile.lengthSync();
       print("Compressed Image Size: ${compressedSize / 1024} KB");
 
@@ -391,11 +444,8 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       var data = jsonDecode(responseData);
 
       if (data['status'] == 'success') {
-        String imageUrl = data['data']['url']; // Get uploaded image URL
-        setState(() {
-          uploadedImageUrls.add(imageUrl); // Add URL to the list
-          _selectedImages.add(imageUrl);   // Add URL to the displayed images list
-        });
+        String imageUrl = data['data']['url'];
+        uploadedImageUrls.add(imageUrl);
         print("uploadedImageUrls: $uploadedImageUrls");
       } else {
         print("Failed to upload image: ${data['message']}");
@@ -403,19 +453,223 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     } catch (e) {
       print('Error uploading image: $e');
     } finally {
-      setState(() {
-        isLoading = false;
-      });
+      setState(() => isUploading = false); // ✅ Stop loader only after upload
     }
   }
 
-  ImageProvider _getImageProvider(String image) {
-    if (image.startsWith('http')) {
-      return NetworkImage(image);
-    } else {
-      return FileImage(File(image)); // Handle local file images
-    }
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
+  void _openImageViewer(int startIndex, VoidCallback onImagesChanged) {
+    final PageController _pageController = PageController(initialPage: startIndex);
+    int currentPage = startIndex;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return Dialog(
+              backgroundColor: Colors.black,
+              insetPadding: EdgeInsets.zero,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 400,
+                    width: double.infinity,
+                    child: Stack(
+                      children: [
+                        PageView.builder(
+                          controller: _pageController,
+                          onPageChanged: (index) {
+                            setState(() {
+                              currentPage = index;
+                            });
+                          },
+                          itemCount: _selectedImages.length,
+                          itemBuilder: (context, index) {
+                            final imagePath = _selectedImages[index];
+                            return Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppColors.yellowHead),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.5),
+                                    blurRadius: 8,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: imagePath.startsWith('http')
+                                    ? Image.network(imagePath, fit: BoxFit.contain)
+                                    : Image.file(File(imagePath), fit: BoxFit.contain),
+                              ),
+                            );
+                          },
+                        ),
+
+                        // Delete Icon
+                        Positioned(
+                          top: 15,
+                          right: 15,
+                          child: GestureDetector(
+                            onTap: () {
+                              if (_selectedImages.isNotEmpty) {
+                                _selectedImages.removeAt(currentPage);
+                                onImagesChanged(); // 🔁 Notify parent
+                                if (_selectedImages.isEmpty) {
+                                  Navigator.pop(context);
+                                } else {
+                                  setState(() {
+                                    if (currentPage >= _selectedImages.length) {
+                                      currentPage = _selectedImages.length - 1;
+                                      _pageController.jumpToPage(currentPage);
+                                    }
+                                  });
+                                }
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: const BoxDecoration(
+                                color: Colors.black,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(Icons.delete, color: AppColors.yellowHead, size: 24),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Dot Indicator
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(_selectedImages.length, (index) {
+                      bool isActive = index == currentPage;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 300),
+                        margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                        width: isActive ? 10 : 6,
+                        height: isActive ? 10 : 6,
+                        decoration: BoxDecoration(
+                          color: isActive ? AppColors.yellowHead : Colors.grey,
+                          shape: BoxShape.circle,
+                        ),
+                      );
+                    }),
+                  ),
+
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text(
+                      'Close',
+                      style: TextStyle(
+                        color: Color(0xFFFEEB89),
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
 
 
   @override
@@ -425,125 +679,137 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(height: 60),
-              Padding(
-                padding: const EdgeInsets.only(left: 8.0),
-                child: Row(
-                  children:  [
-                    BackButtonWidget(),
-                    SizedBox(width: 75),
-                    Center(
-                      child: Text(
-                        widget.serviceId != null && widget.serviceId != 0 ? "Update Service" : "Add Service", // Conditional title
-                        style: TextStyle(
-                          color: Color(0xFFFEEB89),
-                          fontSize: 20,
-                          fontFamily: 'Urbanist',
-                          fontWeight: FontWeight.w700,
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: Colors.black,
+          body: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(height: 60),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8.0),
+                    child: Row(
+                      children:  [
+                        BackButtonWidget(),
+                        SizedBox(width: 75),
+                        Center(
+                          child: Text(
+                            widget.serviceId != null && widget.serviceId != 0 ? "Update Service" : "Add Service", // Conditional title
+                            style: TextStyle(
+                              color: Color(0xFFFEEB89),
+                              fontSize: 20,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 40),
-
-
-              Container(
-                child: SingleChildScrollView(
-                    child: _buildServiceUI(),
                   ),
+                  SizedBox(height: 40),
 
+
+                  Container(
+                    child: SingleChildScrollView(
+                      child: _buildServiceUI(),
+                    ),
+
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-      ),
 
-        bottomNavigationBar: Container(
-          width: double.infinity,
-          height: MediaQuery.of(context).size.height * 0.12,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment(0.50, -1.64),
-              end: Alignment(0.50, 1.00),
-              colors: [
-                AppColors.charcoal,
-                const Color(0x19676767),
-              ],
+          bottomNavigationBar: Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              bottom: MediaQuery.of(context).viewInsets.bottom > 0
+                  ? MediaQuery.of(context).viewInsets.bottom + 16
+                  : 32,
             ),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(25),
-              topRight: Radius.circular(25),
-            ),
-            border: const Border(
-              top: BorderSide(width: 1, color: Color(0x5B999999)),
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12),
-            child: Column(
-              children: [
-                GestureDetector(
-                  onTap:_isButtonDisabled ? null : () async { // Disable if _isButtonDisabled is true
+            child: GestureDetector(
+              onTap: _isButtonDisabled
+                  ? null
+                  : () async {
+                setState(() {
+                  _isButtonDisabled = true;
+                  isLoading = true; // 👈 Show loader
+                });
+
+                try {
+                  if (!validateInputs()) {
                     setState(() {
-                      _isButtonDisabled = true; // Disable the button immediately
+                      _isButtonDisabled = false;
+                      isLoading = false;
                     });
+                    return;
+                  }
 
-                    try {
-                      updateServices();
-                    } catch (e) {
-                      print('Error: $e');
-                      // Optionally show an error message
-                    } finally {
-                      // Re-enable the button after the operation completes (or fails)
-                      setState(() {
-                        _isButtonDisabled = false;
-                      });
-                    }
-                  },
-                  child: Container(
-                    height: 49,
-                    width: double.infinity,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(36),
-                      gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFFB27B2B),
-                          Color(0xFFFFEC8A),
-                          Color(0xFFB37C2C),
-                        ],
-                      ),
-                    ),
-                    child: FittedBox(
-                      child: Text(
-                        widget.serviceId != null ? 'Update Service' : 'Add Service',
-                        style: const TextStyle(
-                          color: Color(0xFF545454),
-                          fontSize: 16,
-                          fontFamily: 'Urbanist',
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                  await updateServices(); // ✅ Always call this function only
+
+                } catch (e) {
+                  print('Error: $e');
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('An error occurred. Please try again.')),
+                  );
+                } finally {
+                  setState(() {
+                    _isButtonDisabled = false;
+                    isLoading = false; // 👈 Hide loader
+                  });
+                }
+              },
+              child: Container(
+                height: 49,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(36),
+                  gradient: const LinearGradient(
+                    colors: [
+                      Color(0xFFB27B2B),
+                      Color(0xFFFFEC8A),
+                      Color(0xFFB37C2C),
+                    ],
+                  ),
+                ),
+                child:  FittedBox(
+                  child: Text(
+                    widget.serviceId != null ? 'Update Service' : 'Add Service',
+                    style: const TextStyle(
+                      color: Color(0xFF545454),
+                      fontSize: 16,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
-          )
+          ),
 
         ),
+
+        if (isLoading)
+          Container(
+            color: Colors.black.withOpacity(0.5),
+            child: const Center(
+              child: CircularProgressIndicator(
+                color: Color(0xFFFFEC8A),
+              ),
+            ),
+          ),
+
+      ],
 
     );
+
+
   }
 
 
@@ -573,6 +839,22 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     );
   }
 
+  Widget _buildImageThumbnail(String imagePath) {
+    return Container(
+      width: 50,
+      height: 50,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: imagePath.startsWith('http')
+            ? Image.network(imagePath, fit: BoxFit.cover)
+            : Image.file(File(imagePath), fit: BoxFit.cover),
+      ),
+    );
+  }
 
   Widget _buildServiceUI() {
     return Column(
@@ -581,161 +863,169 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
 
         SizedBox(height: 10),
         GestureDetector(
-          onTap: () async {
-            showModalBottomSheet(
-              context: context,
-              builder: (context) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ListTile(
-                      leading: Icon(Icons.photo),
-                      title: Text('Pick from Gallery'),
-                      onTap: () async {
-                        Navigator.pop(context);
-                        await _pickImage(ImageSource.gallery);
-                        if (_selectedImage != null) {
-                          uploadImage();
-                        }
-                      },
-                    ),
-                    ListTile(
-                      leading: Icon(Icons.camera_alt),
-                      title: Text('Take a Photo'),
-                      onTap: () async {
-                        Navigator.pop(context);
-                        await _pickImage(ImageSource.camera);
-                        if (_selectedImage != null) {
-                          uploadImage();
-                        }
-                      },
-                    ),
-                  ],
-                );
-              },
-            );
+          onTap: () {
+            if (!isLoading) {
+              _showImagePickerOptions(context); // Prevent tap during loading
+            }
           },
-          child: Container(
-            width: double.infinity,
-            height: 180,
-            padding: EdgeInsets.all(10),
-            decoration: ShapeDecoration(
-              gradient: LinearGradient(
-                begin: Alignment(0.50, -1.64),
-                end: Alignment(0.50, 1.00),
-                colors: [
-                  AppColors.charcoal,
-                  AppColors.charcoalDark,
-                ],
-              ),
-              shape: RoundedRectangleBorder(
-                side: BorderSide(
-                  width: 1,
-                  color: const Color(0x5BD4AD55),
-                ),
-                borderRadius: BorderRadius.circular(23),
-              ),
-              shadows: [
-                BoxShadow(
-                  color: Color(0x1C000000),
-                  blurRadius: 2,
-                  offset: Offset(0, 2),
-                )
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Text(
-                    'Add image',
-                    textAlign: TextAlign.left,
-                    style: TextStyle(
-                      color: const Color(0xFFE6E6E6),
-                      fontSize: 20,
-                      fontFamily: 'Urbanist',
-                      fontWeight: FontWeight.w500,
-                    ),
+          child: Stack(
+            children: [
+              Container(
+                width: double.infinity,
+                height: 180,
+                padding: const EdgeInsets.all(10),
+                decoration: ShapeDecoration(
+                  gradient: LinearGradient(
+                    begin: const Alignment(0.50, -1.64),
+                    end: const Alignment(0.50, 1.00),
+                    colors: [
+                      AppColors.charcoal,
+                      AppColors.charcoalDark,
+                    ],
                   ),
+                  shape: RoundedRectangleBorder(
+                    side: const BorderSide(
+                      width: 1,
+                      color: Color(0x5BD4AD55),
+                    ),
+                    borderRadius: BorderRadius.circular(23),
+                  ),
+                  shadows: const [
+                    BoxShadow(
+                      color: Color(0x1C000000),
+                      blurRadius: 2,
+                      offset: Offset(0, 2),
+                    )
+                  ],
                 ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Center(
+                      child: Text(
+                        'Add image',
+                        style: TextStyle(
+                          color: Color(0xFFE6E6E6),
+                          fontSize: 20,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Center(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            ..._selectedImages.asMap().entries.map((entry) {
+                              int index = entry.key;
+                              String imagePath = entry.value;
 
-                SizedBox(height: 18,),
-                Center(
-                  child: Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          ...uploadedImageUrls.map((imagePath) {
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6.0),
-                              child: Container(
-                                width: 50,
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Colors.grey.shade300),
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: imagePath.startsWith('http')
-                                      ? Image.network(
-                                    imagePath,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) =>
-                                        Icon(Icons.error, color: Colors.red),
-                                  )
-                                      : Image.file(
-                                    File(imagePath),
-                                    fit: BoxFit.cover,
+                              if (index < 3) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 6.0),
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      _openImageViewer(index, () {
+                                        setState(() {});
+                                      });
+                                    },
+                                    child: _buildImageThumbnail(imagePath),
                                   ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                          if (_selectedImages.length < 5)
+                                );
+                              } else if (index == 3) {
+                                int remaining = _selectedImages.length - 3;
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 6.0),
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      _openImageViewer(3, () {
+                                        setState(() {});
+                                      });
+                                    },
+                                    child: Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        _buildImageThumbnail(imagePath),
+                                        Container(
+                                          width: 50,
+                                          height: 50,
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withOpacity(0.5),
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            '+$remaining',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                return const SizedBox.shrink();
+                              }
+                            }).toList(),
+
+                            // Upload button
                             GestureDetector(
-                              onTap: () async {
-                                await _pickImage(ImageSource.gallery);
-                                if (_selectedImage != null) {
-                                  uploadImage();
+                              onTap: () {
+                                if (!isLoading) {
+                                  _showImagePickerOptions(context);
                                 }
                               },
                               child: Container(
                                 width: 50,
                                 height: 50,
-                                decoration: BoxDecoration(
-                                  color: Color(0xFF987E59),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Color(0xFF70460A)),
-                                ),
-                                alignment: Alignment.center,
-                                child: Icon(Icons.add, color: Color(0xFF754705)),
+                                margin: const EdgeInsets.only(left: 6),
+                                child: Image.asset("assets/images/productadd.png"),
                               ),
                             ),
-                        ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Center(
+                      child: Text(
+                        'CLICK TO\nUPLOAD IMAGE',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFF999999),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Loader overlay
+              if (isUploading)
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.5),
+                      borderRadius: BorderRadius.circular(23),
+                    ),
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        valueColor: AlwaysStoppedAnimation<Color>(AppColors.yellowHead),
                       ),
                     ),
                   ),
                 ),
 
-                SizedBox(height: 8,),
-
-                Center(
-                  child: Text(
-                    'CLICK TO\nUPLOAD IMAGE',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: const Color(0xFF999999),
-                      fontSize: 14,
-                      fontFamily: 'Urbanist',
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-
-              ],
-            ),
+            ],
           ),
         ),
 
@@ -744,8 +1034,13 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
         buildThemedContainer(
           child: TextField(
             controller: _serviceNameController,
-            style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
-            decoration: InputDecoration(hintText: 'Enter Product Name',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
+            style: TextStyle(
+              color: Colors.grey[700],
+              fontSize: 14,
+              fontFamily: 'Urbanist',
+              fontWeight: FontWeight.w500,
+            ),
+            decoration: InputDecoration(hintText: 'Enter Service Name',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
           ),
         ),
 
@@ -755,18 +1050,31 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
         buildThemedContainer(
           child: TextField(
             controller: _servicesubController,
-            style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+            style: TextStyle(
+              color: Colors.grey[700],
+              fontSize: 14,
+              fontFamily: 'Urbanist',
+              fontWeight: FontWeight.w500,
+            ),
             decoration: InputDecoration(hintText: 'Enter Service subheading',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
           ),
         ),
 
         SizedBox(height: 16),
         buildThemedContainer(
+          height: 100,
           child: TextField(
             controller: _serviceContentController,
-            style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+            style: TextStyle(
+              color: Colors.grey[700],
+              fontSize: 14,
+              fontFamily: 'Urbanist',
+              fontWeight: FontWeight.w500,
+            ),
             decoration: InputDecoration(hintText: 'Enter services Content',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
-            maxLines: 3,
+            maxLines: null,
+            expands: true,
+
           ),
         ),
         SizedBox(height: 16),
@@ -779,9 +1087,14 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
               child: buildThemedContainer(
                 child: TextField(
                   controller: _SpriceController,
-                  style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+                  style: TextStyle(
+                    color: Colors.grey[700],
+                    fontSize: 14,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
                   keyboardType: TextInputType.number,
-                  decoration: InputDecoration(hintText: 'RPrice',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
+                  decoration: InputDecoration(hintText: 'Enter Regular Price',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
                 ),
               ),
             ),
@@ -791,9 +1104,14 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
               child: buildThemedContainer(
                 child: TextField(
                   controller: _RpriceController,
-                  style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+                  style: TextStyle(
+                    color: Colors.grey[700],
+                    fontSize: 14,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
                   keyboardType: TextInputType.number,
-                  decoration: InputDecoration(hintText: 'DPrice',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
+                  decoration: InputDecoration(hintText: 'Enter Sale Price',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
                 ),
               ),
             ),
@@ -803,54 +1121,43 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
         SizedBox(height: 16),
 
         buildThemedContainer(
-          child: DropdownButtonFormField<String>(
-            value: _selectedCategory,
-            style: TextStyle(color: Color(0xFF999999)), // Selected value color
-            dropdownColor: AppColors.charcoalDark, // Optional: dropdown background theme
-            decoration: InputDecoration(hintText: '',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),), // Remove default decoration
-            items: _selectedCategory != null
-                ? [
-              DropdownMenuItem<String>(
-                value: _selectedCategory,
-                child: Text(
-                  _selectedCategory!,
-                  style: TextStyle(color: Color(0xFF999999)), // Menu item text color
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: _selectedCategory,
+              style: TextStyle(
+                color: Colors.grey[700],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              iconEnabledColor: Colors.grey[700], // 👈 Enabled icon color
+              iconDisabledColor: Colors.grey[700], // 👈 Disabled icon color
+              items: _selectedCategory != null
+                  ? [
+                DropdownMenuItem<String>(
+                  value: _selectedCategory,
+                  child: Text(
+                    _selectedCategory!,
+                    style: TextStyle(
+                      color: Colors.grey[700],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ]
+                  : [],
+              onChanged: null,
+              hint: Text(
+                'Category',
+                style: TextStyle(
+                  color: Colors.grey[700],
+                  fontSize: 14,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w500,
                 ),
               ),
-            ]
-                : [],
-            onChanged: null, // Disabled editing
-            hint: Text(
-              'Category',
-              style: TextStyle(color: Colors.white70),
-            ),
-          ),
-        ),
-
-
-        SizedBox(height: 16),
-
-        buildThemedContainer(
-          child: DropdownButtonFormField<String>(
-            value: _selectedSubcategory,
-            style: TextStyle(color: Color(0xFF999999)),
-            dropdownColor: AppColors.charcoalDark,
-            decoration: InputDecoration(hintText: '',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),), // Matches theme
-            items: _selectedSubcategory != null
-                ? [
-              DropdownMenuItem<String>(
-                value: _selectedSubcategory,
-                child: Text(
-                  _selectedSubcategory!,
-                  style: TextStyle(color: Color(0xFF999999)),
-                ),
-              ),
-            ]
-                : [],
-            onChanged: null,
-            hint: Text(
-              'Subcategory',
-              style: TextStyle(color: Colors.white70),
             ),
           ),
         ),
@@ -859,71 +1166,259 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
         buildThemedContainer(
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
-              value: _selectedGroup,
-              style: const TextStyle(color: Colors.white), // 👈 Selected text color
-              dropdownColor: Colors.black, // 👈 Background color of dropdown list
-              onChanged: (String? newValue) {
-                setState(() {
-                  _selectedGroup = newValue;
-                  _selectedGroupName = _groups.firstWhere(
-                        (group) => group['id'].toString() == _selectedGroup,
-                  )?['groupName'];
-                });
-              },
-              hint: const Text(
-                'Select Group',
-                style: TextStyle(color: Colors.white70),
+              value: _selectedSubcategory,
+              style: TextStyle(
+                color: Colors.grey[700],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
               ),
-              items: _groups.map((group) {
-                return DropdownMenuItem<String>(
-                  value: group['id'].toString(),
+              iconEnabledColor: Colors.grey[700], // 👈 Enabled icon color
+              iconDisabledColor: Colors.grey[700], // 👈 Disabled icon color
+              items: _selectedSubcategory != null
+                  ? [
+                DropdownMenuItem<String>(
+                  value: _selectedSubcategory,
                   child: Text(
-                    group['groupName'],
-                    style: const TextStyle(color: Colors.white), // 👈 Menu item text color
+                    _selectedSubcategory!,
+                    style: TextStyle(
+                      color: Colors.grey[700],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                );
-              }).toList(),
+                ),
+              ]
+                  : [],
+              onChanged: null,
+              hint: Text(
+                'Subcategory',
+                style: TextStyle(
+                  color: Colors.grey[700],
+                  fontSize: 14,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
+          ),
+        ),
+
+        SizedBox(height: 16),
+        buildThemedContainer(
+          height: 90,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              DropdownSearch<Map<String, dynamic>>(
+                items: _groups,
+                itemAsString: (g) => g['groupName'],
+                selectedItem: _groups.firstWhereOrNull(
+                      (g) => g['id'].toString() == _selectedGroup?.toString(),
+                ),
+                compareFn: (a, b) => a['id'].toString() == b['id'].toString(),
+                popupProps: PopupProps.menu(
+                  showSearchBox: true,
+                  showSelectedItems: true,
+                  searchFieldProps: TextFieldProps(
+                    cursorColor: AppColors.yellowHead,
+                    style: TextStyle(
+                      color: Colors.grey[700],
+                      fontFamily: 'Urbanist',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                      hintText: "Search Group",
+                      hintStyle: TextStyle(
+                        color: Colors.grey[600],
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w400,
+                      ),
+                      prefixIcon: Icon(Icons.search, color: Colors.grey[600]),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: AppColors.yellowHead),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: AppColors.yellowHead, width: 2),
+                      ),
+                    ),
+                  ),
+                  menuProps: MenuProps(
+                    backgroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: BorderSide(
+                        color: AppColors.yellowHead,
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                  emptyBuilder: (context, searchEntry) => Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Center(
+                      child: Text(
+                        "No data found",
+                        style: TextStyle(
+                          color: AppColors.yellowHead,
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                  itemBuilder: (context, item, isSelected) {
+                    return Container(
+                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: isSelected ? Colors.yellow.withOpacity(0.3) : Colors.transparent,
+                      ),
+                      child: Text(
+                        item['groupName'],
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                dropdownDecoratorProps: DropDownDecoratorProps(
+                  dropdownSearchDecoration: InputDecoration(
+                    border: InputBorder.none,
+                  ),
+                ),
+                onChanged: (Map<String, dynamic>? sel) {
+                  setState(() {
+                    _selectedGroup = sel?['id']?.toString();
+                    _selectedGroupName = sel?['groupName'];
+                    _groupError = null; // clear error on change
+                  });
+                },
+                dropdownBuilder: (context, sel) {
+                  if (sel != null) {
+                    return Text(
+                      sel['groupName'],
+                      style: TextStyle(
+                        color: Colors.grey[700],
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    );
+                  }
+
+                  return RichText(
+                    text: TextSpan(
+                      text: 'Select Group ',
+                      style: TextStyle(
+                        color: Colors.grey[700],
+                        fontSize: 14,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: '*',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+
+              // 🔴 Error message below dropdown if exists
+              if (_groupError != null)
+                Text(
+                  _groupError!,
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontSize: 12,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+            ],
           ),
         ),
 
         SizedBox(height: 16),
 
         buildThemedContainer(
-          height: 80,
+          height: 90,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Stock Status',
                 style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
+                  color: Colors.grey[700],
+                  fontSize: 14,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w500,
                 ),
               ),
               DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
-                  value: _selectedStockStatus,
-                  style: const TextStyle(color: Colors.white),
+                  value: ['Active', 'Inactive'].contains(_selectedStockStatus) ? _selectedStockStatus : null,
                   dropdownColor: Colors.black,
                   isExpanded: true,
-                  // 👈 Ensures it fills width inside container
+                  style: const TextStyle(
+                    color: Colors.yellow,
+                    fontSize: 16,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
+                  hint: Text(
+                    'In Stock or Not',
+                    style: TextStyle(
+                      color: Colors.grey[700],
+                      fontSize: 16,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                   onChanged: (String? newValue) {
                     setState(() {
                       _selectedStockStatus = newValue!;
                     });
                   },
-                  hint: const Text(
-                    'In Stock or Not',
-                    style: TextStyle(color: Colors.white70),
-                  ),
+                  selectedItemBuilder: (BuildContext context) {
+                    return ['Active', 'Inactive'].map((value) {
+                      return Text(
+                        value,
+                        style: TextStyle(
+                          color: Colors.grey[700],
+                          fontSize: 16,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      );
+                    }).toList();
+                  },
                   items: ['Active', 'Inactive'].map((value) {
                     return DropdownMenuItem<String>(
                       value: value,
                       child: Text(
                         value,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(
+                          color: AppColors.yellowHead,
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     );
                   }).toList(),
@@ -935,12 +1430,18 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
 
 
 
-    SizedBox(height: 16),
+
+        SizedBox(height: 16),
 
         buildThemedContainer(
           child: TextField(
             controller: _stockNumbController,
-            style: TextStyle(color: Color(0xFF999999)), // 👈 Add this line
+            style: TextStyle(
+              color: Colors.grey[700],
+              fontSize: 14,
+              fontFamily: 'Urbanist',
+              fontWeight: FontWeight.w500,
+            ),
             decoration: InputDecoration(hintText: 'Quantity',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
             maxLines: 1,
           ),
@@ -948,37 +1449,70 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
         SizedBox(height: 16),
         buildThemedContainer(
           child: DropdownButtonFormField<String>(
-            value: _selectedLocation,
-            style: const TextStyle(color: Colors.white), // 👈 Selected value color
-            dropdownColor: Colors.black,                 // 👈 Dropdown background
-            decoration: const InputDecoration.collapsed(hintText: ''), // No border
-            items: const [
-              DropdownMenuItem(
-                value: 'At Home',
-                child: Text('At Home', style: TextStyle(color: Colors.white)), // 👈 Item text
+            value: ['At Home', 'In Shop'].contains(_selectedLocation) ? _selectedLocation : null,
+            dropdownColor: Colors.black,
+            isExpanded: true,
+            decoration: const InputDecoration.collapsed(hintText: ''),
+            style:  TextStyle(
+              color: Colors.grey[700], // Will be overridden by selectedItemBuilder
+              fontSize: 14,
+              fontFamily: 'Urbanist',
+              fontWeight: FontWeight.w500,
+            ),
+            hint:  Text(
+              'Select Location',
+              style: TextStyle(
+                color: Colors.grey[700],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
               ),
-              DropdownMenuItem(
-                value: 'In Shop',
-                child: Text('In Shop', style: TextStyle(color: Colors.white)), // 👈 Item text
-              ),
-            ],
+            ),
             onChanged: (String? newValue) {
               setState(() {
                 _selectedLocation = newValue;
               });
             },
-            hint: const Text(
-              'Select Location',
-              style: TextStyle(color: Colors.white70), // 👈 Hint text
-            ),
+
+            /// 👇 Custom selected value text style
+            selectedItemBuilder: (BuildContext context) {
+              return ['At Home', 'In Shop'].map((value) {
+                return Text(
+                  value,
+                  style: TextStyle(
+                    color: Colors.grey[700], // Same as Stock Status
+                    fontSize: 16,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
+                );
+              }).toList();
+            },
+
+            /// 👇 Dropdown list items
+            items: ['At Home', 'In Shop'].map((value) {
+              return DropdownMenuItem<String>(
+                value: value,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    color: AppColors.yellowHead, // Same yellow color as Stock Status
+                    fontSize: 14,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              );
+            }).toList(),
           ),
         ),
 
+
         SizedBox(height: 16),
         SwitchListTile(
-          title: Text("Has Attributes?", style: TextStyle(color: Colors.white)),
+          title: Text("Has Attributes?", style: TextStyle(color: AppColors.yellowHead)),
           value: _hasAttributes,
-          activeColor: Color(0xFF754705),
+          activeColor: AppColors.yellowHead,
           onChanged: (val) {
             setState(() {
               _hasAttributes = val;
@@ -1005,7 +1539,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                             child: TextField(
                               controller: TextEditingController(text: attr['name']),
                               onChanged: (val) => attr['name'] = val,
-                              style: TextStyle(color: Color(0xFF999999)),
+                              style: TextStyle(
+                                color: Colors.grey[700],
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
                               decoration: InputDecoration(
                                 hintText: 'Name',
                                 border: InputBorder.none,
@@ -1025,7 +1564,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                             child: TextField(
                               controller: TextEditingController(text: attr['value']),
                               onChanged: (val) => attr['value'] = val,
-                              style: TextStyle(color: Color(0xFF999999)),
+                              style: TextStyle(
+                                color: Colors.grey[700],
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
                               decoration: InputDecoration(
                                 hintText: 'Value',
                                 border: InputBorder.none,
@@ -1046,7 +1590,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                               controller: TextEditingController(text: attr['price']),
                               onChanged: (val) => attr['price'] = val,
                               keyboardType: TextInputType.number,
-                              style: TextStyle(color: Color(0xFF999999)),
+                              style: TextStyle(
+                                color: Colors.grey[700],
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
                               decoration: InputDecoration(
                                 hintText: 'Price',
                                 border: InputBorder.none,
@@ -1067,7 +1616,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                               controller: TextEditingController(text: attr['unit']),
                               onChanged: (val) => attr['unit'] = val,
                               keyboardType: TextInputType.number,
-                              style: TextStyle(color: Color(0xFF999999)),
+                              style: TextStyle(
+                                color: Colors.grey[700],
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
                               decoration: InputDecoration(
                                 hintText: 'Stock',
                                 border: InputBorder.none,
@@ -1087,7 +1641,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                             child: TextField(
                               controller: TextEditingController(text: attr['description']),
                               onChanged: (val) => attr['description'] = val,
-                              style: TextStyle(color: Color(0xFF999999)),
+                              style: TextStyle(
+                                color: Colors.grey[700],
+                                fontSize: 14,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
                               decoration: InputDecoration(
                                 hintText: 'Description',
                                 border: InputBorder.none,
@@ -1104,38 +1663,110 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
                         onPressed: () {
-                          setState(() {
-                            _attributes.removeAt(index);
-                          });
+                          showDialog(
+                            context: context,
+                            builder: (BuildContext context) {
+                              return AlertDialog(
+                                backgroundColor: AppColors.charcoal,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                title: Text(
+                                  'Confirm Removal',
+                                  style: TextStyle(
+                                    color: AppColors.yellowHead,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w600,
+                                    fontFamily: 'Urbanist',
+                                  ),
+                                ),
+                                content: const Text(
+                                  'Do you want to remove this attribute?',
+                                  style: TextStyle(
+                                    color: Color(0xFFCCCCCC),
+                                    fontSize: 14,
+                                    fontFamily: 'Urbanist',
+                                  ),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(context).pop(),
+                                    child: const Text(
+                                      'No',
+                                      style: TextStyle(
+                                        color: Colors.redAccent,
+                                        fontWeight: FontWeight.w500,
+                                        fontFamily: 'Urbanist',
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      setState(() {
+                                        _attributes.removeAt(index);
+                                      });
+                                      Navigator.of(context).pop(); // Close the confirmation dialog
+
+                                      // ✅ Show themed success dialog using _showDialog
+                                      _showDialog(
+                                        context,
+                                        title: 'Removed',
+                                        content: 'Attribute removed successfully.',
+                                      );
+                                    },
+                                    child: Text(
+                                      'Yes',
+                                      style: TextStyle(
+                                        color: AppColors.yellowHead,
+                                        fontWeight: FontWeight.w600,
+                                        fontFamily: 'Urbanist',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
                         },
-                        icon: Icon(Icons.delete, color: Colors.red),
-                        label:
-                        Text("Remove", style: TextStyle(color: Colors.red)),
+                        icon: const Icon(Icons.delete, color: Colors.red),
+                        label: const Text("Remove", style: TextStyle(color: Colors.red)),
                       ),
                     ),
-                    Divider(color: Colors.white24),
+                    Divider(color: AppColors.yellowHead),
                   ],
                 );
               }).toList(),
               Align(
                 alignment: Alignment.centerLeft,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _attributes.add(_createEmptyAttribute());
-                    });
-                  },
-                  icon: Icon(Icons.add, color: Colors.white),
-                  // Icon color
-                  label: Text("Add Attribute",
-                      style: TextStyle(color: Colors.white)),
-                  // Text color
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Color(0xFF987E59), // Background color
-                    foregroundColor: Colors.white, // Splash + focus color
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xFFB27B2B),
+                        Color(0xFFFFEC8A),
+                        Color(0xFFB37C2C),
+                      ],
+                    ),
+                  ),
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _attributes.add(_createEmptyAttribute());
+                      });
+                    },
+                    icon: Icon(Icons.add, color: Colors.grey[700]),
+                    label: Text(
+                      "Add Attribute",
+                      style: TextStyle(color: Colors.grey[700]),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      shadowColor: Colors.transparent,
+                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
                 ),

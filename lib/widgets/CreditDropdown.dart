@@ -1,7 +1,13 @@
+// File: lib/widgets/credit_dropdown.dart (or wherever you defined it)
+
 import 'package:flutter/material.dart';
 
 class CreditDropdown extends StatefulWidget {
-  const CreditDropdown({Key? key}) : super(key: key);
+  // THIS IS THE CRUCIAL PART: Define the named parameter here
+  final Function(String) onPaymentSelected;
+
+  // Make sure the constructor includes it
+  const CreditDropdown({Key? key, required this.onPaymentSelected}) : super(key: key);
 
   @override
   State<CreditDropdown> createState() => _CreditDropdownState();
@@ -13,7 +19,7 @@ class _CreditDropdownState extends State<CreditDropdown> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 150,  // or any width you want
+      width: 150,
       height: 31,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -52,6 +58,8 @@ class _CreditDropdownState extends State<CreditDropdown> {
                 setState(() {
                   selectedPayment = value;
                 });
+                // Call the callback to inform the parent
+                widget.onPaymentSelected(value);
               }
             },
           ),
@@ -60,4 +68,3 @@ class _CreditDropdownState extends State<CreditDropdown> {
     );
   }
 }
-

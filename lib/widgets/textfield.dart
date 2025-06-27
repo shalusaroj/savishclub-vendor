@@ -10,6 +10,8 @@ class CustomDarkTextField extends StatelessWidget {
   final int? maxLength;
   final List<TextInputFormatter>? inputFormatters;
   final bool isRequired;
+  final FocusNode? focusNode; // NEW: Added FocusNode property
+  final TextInputAction? textInputAction; // Added back from previous suggestion
 
   const CustomDarkTextField({
     super.key,
@@ -20,7 +22,9 @@ class CustomDarkTextField extends StatelessWidget {
     this.validator,
     this.maxLength,
     this.inputFormatters,
-    this.isRequired = false, // default is not required
+    this.isRequired = false,
+    this.focusNode, // NEW: Initialized
+    this.textInputAction, // Initialized
   });
 
   @override
@@ -32,8 +36,10 @@ class CustomDarkTextField extends StatelessWidget {
       validator: validator,
       maxLength: maxLength,
       inputFormatters: inputFormatters,
+      focusNode: focusNode, // NEW: Passed the focusNode to TextFormField
+      textInputAction: textInputAction, // Passed textInputAction
       style: const TextStyle(color: Color(0xFF999999)),
-      cursorColor: Color(0xFF999999),
+      cursorColor: const Color(0xFF999999),
       decoration: InputDecoration(
         label: RichText(
           text: TextSpan(
@@ -41,9 +47,9 @@ class CustomDarkTextField extends StatelessWidget {
             style: const TextStyle(color: Color(0xFF999999)),
             children: isRequired
                 ? [
-              TextSpan(
+              const TextSpan(
                 text: ' *',
-                style: const TextStyle(color: Colors.red),
+                style: TextStyle(color: Colors.red),
               ),
             ]
                 : [],

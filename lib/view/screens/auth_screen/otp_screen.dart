@@ -37,14 +37,14 @@ class _OtpScreenState extends State<OtpScreen> {
   }
 
   @override
-  @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus(); // Dismiss keyboard on outside tap
       },
       child: Scaffold(
-        resizeToAvoidBottomInset: false,
+        backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: true,
         body: SafeArea(
           child: Container(
             width: double.infinity,

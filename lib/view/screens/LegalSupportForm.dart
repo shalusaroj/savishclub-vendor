@@ -15,10 +15,10 @@ class LegalSupportForm extends StatefulWidget {
 
 class _LegalSupportFormState extends State<LegalSupportForm> {
   final _formKey = GlobalKey<FormState>();
-
-
   final TextEditingController _additionalDetailsController = TextEditingController();
   bool _isSubmitting = false;
+  bool _isPressed = false; // Add this in your _FinancialsupportFormState
+
 
   String? _legalIssue;
   String? _supportType;
@@ -55,8 +55,6 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
       "description": _additionalDetailsController.text,
     };
 
-    print("📤 Request body: $requestBody");
-
     try {
       final response = await http.post(
         Uri.parse(url),
@@ -64,51 +62,19 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
         body: jsonEncode(requestBody),
       );
 
-      print("📥 Response body: ${response.body}");
-
       final data = jsonDecode(response.body);
       if (response.statusCode == 200 && data["status"] == "success") {
         if (context.mounted) {
-          // Show success dialog
-          await showDialog(
-            context: context,
-            builder: (context) => AlertDialog(
-              backgroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              title: const Text(
-                'Success',
-                style: TextStyle(color: Color(0xFFD4AD55), fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center,
-              ),
-              content: const Text(
-                'Legal support request submitted successfully!',
-                style: TextStyle(color: Colors.white),
-                textAlign: TextAlign.center,
-              ),
-              actionsAlignment: MainAxisAlignment.center,
-              actions: [
-                TextButton(
-                  style: TextButton.styleFrom(
-                    backgroundColor: const Color(0xFFD4AD55),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  ),
-                  onPressed: () {
-                    Navigator.of(context).pop(); // Close dialog
-                  },
-                  child: const Text(
-                    'OK',
-                    style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-          );
-
-          // After dialog is dismissed, navigate to LegalSupportListScreen
-          Navigator.pushReplacement(
+          _showDialog(
             context,
-            MaterialPageRoute(builder: (context) => LegalSupportListScreen()),
+            title: 'Success',
+            content: 'Legal support request submitted successfully!',
+            onOkay: () {
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (context) => LegalSupportListScreen()),
+              );
+            },
           );
         }
       } else {
@@ -128,172 +94,269 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Padding(
-        padding: EdgeInsets.all(16.0),
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              const SizedBox(height: 60),
-              Row(
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  BackButtonWidget(),
-                  const SizedBox(width: 30),
-                  const Text(
-                    'Legal support request',
-                    style: TextStyle(
-                      color: Color(0xFFFEEB89),
-                      fontSize: 20,
-                      fontFamily: 'Urbanist',
-                      fontWeight: FontWeight.w700,
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 45),
-              Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildSectionTitle("Select Legal Issue"),
-                    _buildGradientDropdown(
-                      hint: "Select Legal Issue",
-                      value: _legalIssue,
-                      items: [
-                        "Contract Dispute",
-                        "Employment Issue",
-                        "Family Law",
-                        "Business Regulations",
-                        "Property Dispute",
-                        "Criminal Defense",
-                        "Other"
-                      ],
-                      onChanged: (val) => setState(() => _legalIssue = val),
-                      validator: (val) => val == null ? 'Please select a legal issue' : null,
-                    ),
-                    _buildSectionTitle("Type of Legal Support"),
-                    _buildGradientDropdown(
-                      hint: "Select Support Type",
-                      value: _supportType,
-                      items: [
-                        "Legal Advice",
-                        "Document Drafting",
-                        "Case Representation",
-                        "Mediation",
-                        "Other"
-                      ],
-                      onChanged: (val) => setState(() => _supportType = val),
-                      validator: (val) => val == null ? 'Please select the type of support needed' : null,
-                    ),
-
-                    _buildSectionTitle("Additional Details"),
-                    _buildTextField("Describe Your Issue", _additionalDetailsController, maxLines: 4),
-
-                    SizedBox(height: 100), // Space before bottom bar
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-
-        bottomNavigationBar: Container(
-          width: double.infinity,
-          height: 112,
-          decoration: ShapeDecoration(
-            gradient: LinearGradient(
-              begin: const Alignment(0.50, -1.64),
-              end: const Alignment(0.50, 1.00),
-              colors: [
-                AppColors.charcoal,
-                const Color(0x19676767)
-              ],
             ),
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(12),
-                topRight: Radius.circular(12),
-              ),
-            ),
-            shadows: const [
-              BoxShadow(
-                color: Color(0x3F000000),
-                blurRadius: 4,
-                offset: Offset(0, -2),
-                spreadRadius: 0,
-              ),
-            ],
           ),
-          child: Center(
-            child: IgnorePointer(
-              ignoring: _isSubmitting,
-              child: Opacity(
-                opacity: _isSubmitting ? 0.6 : 1.0,
-                child: InkWell(
-                  onTap: _isSubmitting ? null : _submitForm,
-                  child: Container(
-                    width: 344,
-                    height: 49,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          Color(0xFFB27B2B),
-                          Color(0xFFFFEC8A),
-                          Color(0xFFB37C2C),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(80),
-                    ),
-                    alignment: Alignment.center,
-                    child: _isSubmitting
-                        ? const CircularProgressIndicator(color: Colors.white)
-                        : const Text(
-                      "Submit query",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFF545454),
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+        );
+      },
+    );
+  }
+
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      resizeToAvoidBottomInset: true,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 60),
+                        Row(
+                          children: [
+                            BackButtonWidget(),
+                            const SizedBox(width: 30),
+                            const Text(
+                              'Legal support request',
+                              style: TextStyle(
+                                color: Color(0xFFFEEB89),
+                                fontSize: 20,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 45),
+                        Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildSectionTitle("Select Legal Issue", isRequired: true),
+                              _buildGradientDropdown(
+                                hint: "Select Legal Issue",
+                                value: _legalIssue,
+                                items: [
+                                  "Contract Dispute",
+                                  "Employment Issue",
+                                  "Family Law",
+                                  "Business Regulations",
+                                  "Property Dispute",
+                                  "Criminal Defense",
+                                  "Other"
+                                ],
+                                onChanged: (val) => setState(() => _legalIssue = val),
+                                validator: (val) => val == null ? 'Please select a legal issue' : null,
+                              ),
+                              _buildSectionTitle("Type of Legal Support", isRequired: true),
+                              _buildGradientDropdown(
+                                hint: "Select Support Type",
+                                value: _supportType,
+                                items: [
+                                  "Legal Advice",
+                                  "Document Drafting",
+                                  "Case Representation",
+                                  "Mediation",
+                                  "Other"
+                                ],
+                                onChanged: (val) => setState(() => _supportType = val),
+                                validator: (val) => val == null ? 'Please select the type of support needed' : null,
+                              ),
+                              _buildSectionTitle("Additional Details", isRequired: true),
+                              _buildTextField("Describe Your Issue", _additionalDetailsController, maxLines: 4),
+                              const SizedBox(height: 32),
+                              IgnorePointer(
+                                ignoring: _isSubmitting,
+                                child: Opacity(
+                                  opacity: _isSubmitting ? 0.6 : 1.0,
+                                  child: GestureDetector(
+                                    onTapDown: (_) {
+                                      if (!_isSubmitting) setState(() => _isPressed = true);
+                                    },
+                                    onTapUp: (_) async {
+                                      if (!_isSubmitting) {
+                                        setState(() => _isPressed = false);
+                                        await _submitForm();
+                                      }
+                                    },
+                                    onTapCancel: () {
+                                      if (!_isSubmitting) setState(() => _isPressed = false);
+                                    },
+                                    child: AnimatedContainer(
+                                      duration: const Duration(milliseconds: 100),
+                                      width: double.infinity,
+                                      height: 49,
+                                      decoration: BoxDecoration(
+                                        gradient: _isPressed
+                                            ? const LinearGradient(
+                                          begin: Alignment.centerLeft,
+                                          end: Alignment.centerRight,
+                                          colors: [
+                                            Color(0xFF9A6823), // Slightly darker gradient
+                                            Color(0xFFE5D37A),
+                                            Color(0xFF9B6924),
+                                          ],
+                                        )
+                                            : const LinearGradient(
+                                          begin: Alignment.centerLeft,
+                                          end: Alignment.centerRight,
+                                          colors: [
+                                            Color(0xFFB27B2B),
+                                            Color(0xFFFFEC8A),
+                                            Color(0xFFB37C2C),
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(80),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: _isSubmitting
+                                          ? const CircularProgressIndicator(color: Colors.white)
+                                          : const Text(
+                                        "Submit query",
+                                        style: TextStyle(
+                                          color: Color(0xFF545454),
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 40),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ),
-            ),
-
+              );
+            },
           ),
-        )
-    );
-  }
-
-  Widget _buildSectionTitle(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16.0, bottom: 8.0),
-      child: Text(
-        title,
-        style: const TextStyle(
-          color: Color(0xFFD4AD55),
-          fontSize: 18,
-          fontFamily: 'Urbanist',
-          fontWeight: FontWeight.w500,
         ),
       ),
     );
   }
 
-  Widget _buildTextField(
-      String label,
-      TextEditingController controller, {
-        TextInputType keyboardType = TextInputType.text,
-        int maxLines = 1,
-      }) {
+  Widget _buildSectionTitle(String title, {bool isRequired = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16.0, bottom: 8.0),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: Color(0xFFD4AD55),
+              fontSize: 18,
+              fontFamily: 'Urbanist',
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          if (isRequired)
+            const Text(
+              ' *',
+              style: TextStyle(
+                color: Colors.red,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTextField(String label, TextEditingController controller,
+      {TextInputType keyboardType = TextInputType.text, int maxLines = 1}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12.0),
       child: Container(
@@ -302,25 +365,19 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
           gradient: LinearGradient(
             begin: Alignment(0.50, -1.64),
             end: Alignment(0.50, 1.00),
-            colors: [
-              AppColors.charcoal,
-              const Color(0x19676767)
-            ],
+            colors: [AppColors.charcoal, const Color(0x19676767)],
           ),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: const Color(0x5BD4AD55), // Subtle green-ish stroke
-            width: 0.5,
-          ),
+          border: Border.all(color: const Color(0x5BD4AD55), width: 0.5),
         ),
         child: TextFormField(
           controller: controller,
           keyboardType: keyboardType,
           maxLines: maxLines,
-          style: const TextStyle(color: Colors.white), // Input text color
+          style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            border: InputBorder.none, // Use container’s border
+            border: InputBorder.none,
             hintText: label,
             hintStyle: const TextStyle(color: Colors.white70),
           ),
@@ -342,26 +399,18 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: const Color(0xFFFEEB89), // Yellow border
-            width: 1.2,
-          ),
+          border: Border.all(color: const Color(0xFFFEEB89), width: 1.2),
           gradient: const LinearGradient(
             begin: Alignment(0.5, -1.64),
             end: Alignment(0.5, 1.0),
-            colors: [
-              Color(0xFF2C2C2C), // dark charcoal
-              Color(0x19676767),
-            ],
+            colors: [Color(0xFF2C2C2C), Color(0x19676767)],
           ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: DropdownSearch<String>(
           selectedItem: value,
           items: items,
-          dropdownButtonProps: const DropdownButtonProps(
-            color: Colors.grey,
-          ),
+          dropdownButtonProps: const DropdownButtonProps(color: Colors.grey),
           onChanged: onChanged,
           validator: validator,
           popupProps: PopupProps.menu(
@@ -371,7 +420,7 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
                 hintText: "Search by name",
                 hintStyle: const TextStyle(color: Colors.white70),
                 border: OutlineInputBorder(
-                  borderSide: BorderSide(color: Color(0xFFFEEB89)), // yellow
+                  borderSide: BorderSide(color: Color(0xFFFEEB89)),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 focusedBorder: OutlineInputBorder(
@@ -391,9 +440,13 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
             ),
             itemBuilder: (context, item, isSelected) => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8),
+              child: Text(item, style: const TextStyle(color: Colors.white)),
+            ),
+            emptyBuilder: (context, searchEntry) => Center(
               child: Text(
-                item,
-                style: const TextStyle(color: Colors.white),
+                'No data found',
+                style: TextStyle(color: AppColors.yellowHead, fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
               ),
             ),
           ),
@@ -409,8 +462,4 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
       ),
     );
   }
-
-
-
-
 }

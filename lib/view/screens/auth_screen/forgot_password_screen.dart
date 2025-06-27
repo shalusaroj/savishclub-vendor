@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:savishclub_vendor/view/screens/auth_screen/otp_screen.dart';
 
 import '../../../widgets/backbutton.dart';
+import '../../../widgets/coloors.dart';
 import '../../../widgets/header_container.dart';
 import '../../../widgets/password_form_card.dart';
 
@@ -26,75 +27,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  void _showThemedDialog({
-    required IconData icon,
-    required Color iconColor,
-    required String title,
-    required String message,
-    required String buttonText,
-    required VoidCallback onPressed,
-  }) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.all(20),
-          decoration: ShapeDecoration(
-            color: const Color(0xFF101010),
-            shape: RoundedRectangleBorder(
-              side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            shadows: const [
-              BoxShadow(
-                color: Color(0x3F000000),
-                blurRadius: 4,
-                offset: Offset(0, 4),
-              )
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 80, color: iconColor),
-              const SizedBox(height: 20),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFFFEEB89),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                style: const TextStyle(color: Colors.white),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFEEB89),
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: onPressed,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Text(buttonText, style: const TextStyle(fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   Future<void> _sendOtp() async {
     if (!_formKey.currentState!.validate()) return;
@@ -126,14 +58,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString('saved_email', email);
 
-          _showThemedDialog(
-            icon: Icons.check_circle,
-            iconColor: Colors.green,
-            title: 'Success',
-            message: data['message'],
-            buttonText: 'Proceed',
-            onPressed: () {
-              Navigator.of(context).pop();
+          _showDialog(
+            context,
+            title: 'OTP Sent Successfully!',
+            content: data['message'],
+            onOkay: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const OtpScreen()),
@@ -141,39 +70,169 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             },
           );
         } else {
-          _showThemedDialog(
-            icon: Icons.error_outline,
-            iconColor: Colors.red,
-            title: 'Error',
-            message: data['message'],
-            buttonText: 'OK',
-            onPressed: () => Navigator.of(context).pop(),
-          );
+          _showGradientErrorDialog(context, data['message']);
         }
       } else {
-        _showThemedDialog(
-          icon: Icons.error_outline,
-          iconColor: Colors.red,
-          title: 'Error',
-          message: 'Failed to send OTP. Please try again.',
-          buttonText: 'OK',
-          onPressed: () => Navigator.of(context).pop(),
-        );
+        _showGradientErrorDialog(context, 'Failed to send OTP. Please try again.');
       }
     } catch (e) {
       setState(() {
         isLoading = false; // Hide loading indicator
       });
 
-      _showThemedDialog(
-        icon: Icons.error_outline,
-        iconColor: Colors.red,
-        title: 'Error',
-        message: 'An error occurred: $e',
-        buttonText: 'OK',
-        onPressed: () => Navigator.of(context).pop(),
-      );
+      _showGradientErrorDialog(context, 'An error occurred: $e');
     }
+  }
+
+
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+
+  void _showGradientErrorDialog(BuildContext context, String message) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.charcoal,
+                  AppColors.charcoalDark,
+                ],
+              ),
+            ),
+            padding:  EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Error',
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Urbanist',
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Text(
+                  message,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontFamily: 'Urbanist',
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 25),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.charcoalDark,
+                    backgroundColor: AppColors.yellowHead,
+                    textStyle: const TextStyle(fontWeight: FontWeight.bold),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    minimumSize: const Size(100, 40),
+                  ),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -225,12 +284,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                   onSubmit: _sendOtp,
                                   formKey: _formKey, // ✅ Pass the formKey here
                                 ),
-                                if (isLoading)
-                                  Center(
-                                    child: CircularProgressIndicator(
-                                      valueColor: AlwaysStoppedAnimation<Color>(Colors.yellow),
-                                    ),
-                                  ),
+
                               ],
                             ),
                           ],

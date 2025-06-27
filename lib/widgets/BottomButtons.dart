@@ -36,16 +36,17 @@ class BottomButtons extends StatelessWidget {
         ),
         child: Row(
           children: [
+
             Expanded(
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red,
+                  backgroundColor: Colors.green,
                   padding: EdgeInsets.symmetric(vertical: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
                 ),
-                onPressed: () => _navigateToNextScreen(context, "YOU GAVE ₹"),
+                onPressed: () => _navigateToNextScreen(context, "YOU GOT ₹"),
                 child: Text(
-                  "YOU GAVE ₹",
+                  "YOU GOT ₹",
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
@@ -58,13 +59,13 @@ class BottomButtons extends StatelessWidget {
             Expanded(
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
+                  backgroundColor: Colors.red,
                   padding: EdgeInsets.symmetric(vertical: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
                 ),
-                onPressed: () => _navigateToNextScreen(context, "YOU GOT ₹"),
+                onPressed: () => _navigateToNextScreen(context, "YOU GAVE ₹"),
                 child: Text(
-                  "YOU GOT ₹",
+                  "YOU GAVE ₹",
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,

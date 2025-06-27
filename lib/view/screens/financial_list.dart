@@ -18,7 +18,7 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
   bool isLoadingMore = false;
   bool hasMore = true;
   int currentPage = 1;
-  final int limit = 10; // items per page
+  final int limit = 10;
   String? error;
 
   final ScrollController _scrollController = ScrollController();
@@ -83,11 +83,12 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
 
     print("📤 Request URL: $url");
 
-
     try {
-      final response = await http.get(Uri.parse(url),
-        headers: headers,
-      );
+      final response = await http.get(Uri.parse(url), headers: headers);
+
+      print("📥 Response Status Code: ${response.statusCode}");
+      print("📥 Response Body: ${response.body}");
+
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data["status"] == "success") {
@@ -101,7 +102,6 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
             }
             isLoading = false;
             isLoadingMore = false;
-
             hasMore = fetchedQueries.length == limit;
             currentPage = page;
           });
@@ -130,7 +130,7 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
 
   @override
   Widget build(BuildContext context) {
-    return  WillPopScope(
+    return WillPopScope(
       onWillPop: () async {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (context) => DashBoardScreen()),
@@ -149,7 +149,15 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
                 children: [
                   Row(
                     children: [
-                      BackButtonWidget(),
+                      BackButtonWidget(
+                        onPressed: () {
+                          Navigator.pushAndRemoveUntil(
+                            context,
+                            MaterialPageRoute(builder: (context) => DashBoardScreen()),
+                                (route) => false,
+                          );
+                        },
+                      ),
                     ],
                   ),
                   Center(
@@ -182,10 +190,10 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        height: 190,
-                        width: 180,
+                        height: 175,
+                        width: 175,
                         child: Image.asset(
-                          "assets/images/kahtaempty.png",
+                          "assets/images/Financial Strategy.png",
                           fit: BoxFit.fill,
                         ),
                       ),
@@ -195,7 +203,7 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: Colors.grey,
+                          color:Color(0xFFFEEB89),
                         ),
                       ),
                     ],
@@ -204,7 +212,8 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
                     : NotificationListener<ScrollNotification>(
                   onNotification: (scrollNotification) {
                     if (scrollNotification.metrics.pixels >=
-                        scrollNotification.metrics.maxScrollExtent -
+                        scrollNotification
+                            .metrics.maxScrollExtent -
                             200 &&
                         !isLoadingMore &&
                         hasMore &&
@@ -213,24 +222,26 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
                     }
                     return false;
                   },
-                  child: Stack(
+                  child: Column(
                     children: [
-                      FinancialSupportList(queries: queries),
+                      Expanded(
+                        child: FinancialSupportList(
+                          queries: queries,
+                        ),
+                      ),
                       if (isLoadingMore)
-                        Positioned(
-                          bottom: 10,
-                          left: 0,
-                          right: 0,
-                          child: Center(
-                            child: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: Colors.black54,
-                                borderRadius:
-                                BorderRadius.circular(10),
-                              ),
-                              child: const CircularProgressIndicator(),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 12),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius:
+                              BorderRadius.circular(10),
                             ),
+                            child:
+                            const CircularProgressIndicator(),
                           ),
                         ),
                     ],

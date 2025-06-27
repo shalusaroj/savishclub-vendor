@@ -61,17 +61,12 @@ class _ConfirmPasswordScreenState extends State<ConfirmPasswordScreen> {
         final responseData = json.decode(response.body);
 
         if (responseData['status'] == 'success') {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Password changed successfully")),
-          );
+
 
           // ✅ Navigate to login or success screen
           Navigator.pushReplacementNamed(context, '/login'); // or your desired route
           return;
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(responseData['message'] ?? 'Verification failed')),
-          );
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(

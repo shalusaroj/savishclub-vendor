@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:dropdown_search/dropdown_search.dart';
-
 import 'AppFontSizes.dart';
-import 'AppFontWeights.dart';
 import 'coloors.dart';
 
 class Sinupcustom extends StatelessWidget {
@@ -30,18 +28,15 @@ class Sinupcustom extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 8),
-
-        // Label with optional required marker
         Row(
           children: [
             Text(
               label,
-              style: TextStyle(
-                color: const Color(0xFFBFBFBF),
-                fontSize: 14,
+              style: const TextStyle(
+                color: Color(0xFF999999),
+                fontSize: 12,
                 fontFamily: 'Urbanist',
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w400,
               ),
             ),
             if (isRequired)
@@ -55,16 +50,34 @@ class Sinupcustom extends StatelessWidget {
               ),
           ],
         ),
-
-        const SizedBox(height: 4),
-
+        const SizedBox(height: 8),
         isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? Container(
+          height: 50,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: Color(0xFF999999), width: 1),
+            ),
+          ),
+          child: const SizedBox(
+            height: 24,
+            width: 24,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              valueColor:
+              AlwaysStoppedAnimation<Color>(Color(0xFF999999)),
+            ),
+          ),
+        )
             : DropdownSearch<String>(
           selectedItem: value,
           items: items,
+          onChanged: onChanged,
           popupProps: PopupProps.menu(
             showSearchBox: true,
+            constraints: const BoxConstraints(maxHeight: 250),
             emptyBuilder: (context, searchEntry) => Center(
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
@@ -82,24 +95,22 @@ class Sinupcustom extends StatelessWidget {
             menuProps: MenuProps(
               backgroundColor: AppColors.charcoalDark,
             ),
-            itemBuilder: (context, item, isSelected) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 12),
-                child: Text(
-                  item,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Urbanist',
-                    fontSize: AppFontSizes.small,
-                  ),
+            itemBuilder: (context, item, isSelected) => Padding(
+              padding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Text(
+                item,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontFamily: 'Urbanist',
+                  fontSize: AppFontSizes.small,
                 ),
-              );
-            },
+              ),
+            ),
             searchFieldProps: TextFieldProps(
               decoration: InputDecoration(
                 filled: true,
-                fillColor: const Color(0xFF2E2E2E), // Dark grey box background
+                fillColor: const Color(0xFF2E2E2E),
                 hintText: "Search $label",
                 hintStyle: TextStyle(
                   color: Colors.grey[400],
@@ -108,41 +119,70 @@ class Sinupcustom extends StatelessWidget {
                 ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFF555555)), // Subtle border
+                  borderSide:
+                  const BorderSide(color: Color(0xFF555555)),
                 ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12, vertical: 5),
               ),
               style: const TextStyle(color: Colors.white),
             ),
           ),
           dropdownButtonProps: const DropdownButtonProps(
-            icon: Icon(Icons.arrow_drop_down, color: Color(0xFF999999)),
+            icon: SizedBox.shrink(),
           ),
           dropdownDecoratorProps: DropDownDecoratorProps(
-            baseStyle: TextStyle(
-              fontSize: AppFontSizes.small,
-              color: AppColors.greyLight,
-              fontWeight: AppFontWeights.buttonBold,
+            baseStyle: const TextStyle(
+              fontSize: 13,
+              color: Color(0xFF999999),
+              fontWeight: FontWeight.w400,
               fontFamily: 'Urbanist',
             ),
             dropdownSearchDecoration: InputDecoration(
               hintText: 'Select $label',
-              hintStyle: TextStyle(
-                color: const Color(0xFF999999),
-                fontSize: AppFontSizes.heading2,
-                fontWeight: AppFontWeights.buttonBold,
+              hintStyle: const TextStyle(
+                color: Color(0xFF999999),
+                fontSize: 13,
+                fontWeight: FontWeight.w400,
                 fontFamily: 'Urbanist',
               ),
-              border: InputBorder.none,
               isDense: true,
-              contentPadding: EdgeInsets.zero,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: Color(0xFF999999), width: 1),
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: Color(0xFFCCCCCC), width: 1),
+              ),
+              border: const UnderlineInputBorder(
+                borderSide: BorderSide(color: Color(0xFF999999)),
+              ),
             ),
           ),
-          onChanged: onChanged,
+          dropdownBuilder: (context, selectedItem) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      selectedItem ?? 'Select $label',
+                      style: const TextStyle(
+                        color: Color(0xFF999999),
+                        fontSize: 13,
+                        fontFamily: 'Urbanist',
+                      ),
+                      softWrap: true,
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down,
+                      color: Color(0xFF999999)),
+                ],
+              ),
+            );
+          },
         ),
-
-        const SizedBox(height: 4),
-        const Divider(color: Colors.white, thickness: 1),
       ],
     );
   }

@@ -7,6 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/CustomImageWidget.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
+import 'dashbord.dart';
+import 'dart:typed_data';
+import 'package:image/image.dart' as img;
+
 
 class PostScreen extends StatefulWidget {
   final int? postId;
@@ -24,6 +28,9 @@ class _PostState extends State<PostScreen> {
   XFile? _selectedMedia;
   String? mediaUrl;
   bool _isLoading = false;
+  final Set<String> _ongoingUploads = {};
+  bool _isImageUploading = false;
+
 
   @override
   void dispose() {
@@ -47,7 +54,13 @@ class _PostState extends State<PostScreen> {
     final String url = 'https://www.savieshclub.com/restapi/vendor/getPostById.php?post_id=${widget.postId}';
 
     try {
-      final response = await http.get(Uri.parse(url), headers: {"Content-Type": "application/json"});
+      final response = await http.get(Uri.parse(url),
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+            'Expires': '0',
+          });
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['status'] == 'success') {
@@ -90,7 +103,19 @@ class _PostState extends State<PostScreen> {
 
       final responseData = jsonDecode(response.body);
       if (responseData['status'] == 'success') {
-        _showSuccessDialog("Post updated successfully.");
+        _showDialog(
+          context,
+          title: 'Success',
+          content: 'Post Edit  successfully!',
+          onOkay: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => DashBoardScreen(initialIndex: 2),
+              ),
+            );
+          },
+        );
       } else {
         _showErrorSnackBar("Failed to update post: ${responseData['message']}");
       }
@@ -145,7 +170,17 @@ class _PostState extends State<PostScreen> {
       final responseData = jsonDecode(response.body);
       if (responseData['status'] == 'success') {
         _resetForm();
-        _showSuccessDialog("Post added successfully.");
+        _showDialog(
+          context,
+          title: 'Success',
+          content: 'New Post Added successfully!',
+          onOkay: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => DashBoardScreen(initialIndex: 2),),
+            );
+          },
+        );
       } else {
         _showErrorSnackBar("Failed: ${responseData['message']}");
       }
@@ -160,11 +195,35 @@ class _PostState extends State<PostScreen> {
   }
 
   Future<String?> _uploadImage(File image) async {
+    final uploadId = DateTime.now().millisecondsSinceEpoch.toString(); // Unique ID
+
+    setState(() {
+      _ongoingUploads.add(uploadId);
+      _isImageUploading = true;
+    });
+
     try {
+      // ✅ Decode and fix orientation
+      final bytes = await image.readAsBytes();
+      final originalImage = img.decodeImage(Uint8List.fromList(bytes));
+      if (originalImage == null) {
+        print("❌ Could not decode image");
+        return null;
+      }
+
+      final fixedImage = img.bakeOrientation(originalImage);
+      final fixedBytes = Uint8List.fromList(img.encodeJpg(fixedImage));
+
+      // 📁 Save fixed image to temporary file
+      final tempDir = image.parent;
+      final fixedImageFile = await File(
+        '${tempDir.path}/fixed_${DateTime.now().millisecondsSinceEpoch}.jpg',
+      ).writeAsBytes(fixedBytes);
+
       final uri = Uri.parse('https://www.savieshclub.com/restapi/vendor/image.php');
       final request = http.MultipartRequest('POST', uri)
         ..fields['folder'] = 'uploads'
-        ..files.add(await http.MultipartFile.fromPath('image', image.path));
+        ..files.add(await http.MultipartFile.fromPath('image', fixedImageFile.path));
 
       final response = await request.send();
       final responseData = await response.stream.bytesToString();
@@ -172,8 +231,14 @@ class _PostState extends State<PostScreen> {
 
       return data['status'] == 'success' ? data['data']['url'] : null;
     } catch (e) {
-      print("Error uploading image: $e");
+      print("🔥 Error uploading image: $e");
+    } finally {
+      setState(() {
+        _ongoingUploads.remove(uploadId);
+        _isImageUploading = _ongoingUploads.isNotEmpty;
+      });
     }
+
     return null;
   }
 
@@ -198,26 +263,89 @@ class _PostState extends State<PostScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _showSuccessDialog(String message) {
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.black,
-        title: const Text("Success", style: TextStyle(color: Colors.white)),
-        content: Text(message, style: const TextStyle(color: Colors.white70)),
-        actions: [
-          Center(
-            child: TextButton(
-              onPressed: () {
-                Navigator.pop(context); // ✅ First pop the dialog
-                Navigator.pop(context, true); // ✅ Then return to previous screen with result = true
-              },
-              child: Text("OK", style: TextStyle(color: AppColors.yellowHead)),
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
-        actionsAlignment: MainAxisAlignment.center,
-      ),
+        );
+      },
     );
   }
 
@@ -374,7 +502,7 @@ class _PostState extends State<PostScreen> {
                                 Icon(Icons.add_a_photo_outlined, color: Color(0xFFFEEB89), size: 14),
                                 SizedBox(width: 8),
                                 Text(
-                                  'Add More',
+                                  'Add Image',
                                   style: TextStyle(
                                     color: Color(0xFFFEEB89),
                                     fontSize: 12,
@@ -490,7 +618,7 @@ class _PostState extends State<PostScreen> {
                       ),
                     )
                         : Text(
-                      widget.postId != null ? 'Update Post' : 'Post',
+                      widget.postId != null ? 'Update Post' : 'Add Post',
                       style: const TextStyle(
                         color: Color(0xFF545454),
                         fontSize: 16,

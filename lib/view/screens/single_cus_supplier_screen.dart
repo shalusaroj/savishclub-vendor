@@ -72,7 +72,13 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
     final url = Uri.parse('https://www.savieshclub.com/restapi/vendor/khatabookTransections.php?vendor_id=$vendorId&user_id=${widget.userId}&page=$_currentPage&limit=$_limit');
 
     try {
-      final response = await http.get(url, headers: {'Content-Type': 'application/json'});
+      final response = await http.get(url,
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+            'Expires': '0',
+          });
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> responseData = json.decode(response.body);
@@ -146,10 +152,13 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
   @override
   Widget build(BuildContext context) {
     double columnWidth = MediaQuery.of(context).size.width / 3.2;
-    String partyName = _userData?['name'] ?? 'Unknown';
-    String userId = _userData?['user_id']?.toString() ?? '';
-    String userType = _userData?['customer_type'] ?? 'Unknown';
-    String phoneNumber = _userData?['phone_number'] ?? 'N/A';
+    String partyName = _userData?['name']?.toString() ?? 'Unknown';
+    String userId = '';
+    if (_userData != null && _userData!['user_id'] != null) {
+      userId = _userData!['user_id'].toString();
+    }
+    String userType = _userData?['customer_type']?.toString() ?? 'Unknown';
+    String phoneNumber = _userData?['phone_number']?.toString() ?? 'N/A';
 
     return WillPopScope(
       onWillPop: () async {
@@ -166,7 +175,7 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
           userId: userId,
         ),
         body: _isLoading && _transactions.isEmpty
-            ? const Center(child: CircularProgressIndicator())
+            ?  Center(child: CircularProgressIndicator(color: AppColors.yellowHead,))
             : _transactions.isEmpty
             ? UserInfoHeader(partyName: partyName, animation: _animation)
             : Padding(
@@ -199,9 +208,9 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
                           "ENTRIES",
                           style: TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500),
                         )),
-                    const Text("YOU GAVE",
-                        style: TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
                     const Text("YOU GOT",
+                        style: TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
+                    const Text("YOU GIVE",
                         style: TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Urbanist', fontWeight: FontWeight.w500)),
                   ],
                 ),
@@ -219,7 +228,7 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
                     return false;
                   },
                   child: TransactionList(
-                    scrollController: _scrollController,  // <-- pass a non-null controller
+                    scrollController: _scrollController,
                     transactions: _transactions,
                     balanceFuture: _calculateBalances(),
                     formatDateTime: _formatDateTime,
@@ -235,7 +244,6 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
                         ),
                       );
                       if (result == true) {
-                        // re-fetch the data from API
                         await _fetchTransaction();
                         setState(() {});
                       }

@@ -6,11 +6,13 @@ import 'coloors.dart';
 class GradientButton extends StatefulWidget {
   final String text;
   final VoidCallback? onTap;
+  final bool isLoading; // ✅ NEW
 
   const GradientButton({
     Key? key,
     required this.text,
     required this.onTap,
+    this.isLoading = false, // ✅ Default is false
   }) : super(key: key);
 
   @override
@@ -23,7 +25,7 @@ class _GradientButtonState extends State<GradientButton>
   bool _isPressed = false;
 
   void _onTapDown(TapDownDetails details) {
-    if (widget.onTap != null) {
+    if (widget.onTap != null && !widget.isLoading) {
       setState(() {
         _scale = 0.96;
         _isPressed = true;
@@ -32,7 +34,7 @@ class _GradientButtonState extends State<GradientButton>
   }
 
   void _onTapUp(TapUpDetails details) {
-    if (widget.onTap != null) {
+    if (widget.onTap != null && !widget.isLoading) {
       setState(() {
         _scale = 1.0;
         _isPressed = false;
@@ -41,7 +43,7 @@ class _GradientButtonState extends State<GradientButton>
   }
 
   void _onTapCancel() {
-    if (widget.onTap != null) {
+    if (widget.onTap != null && !widget.isLoading) {
       setState(() {
         _scale = 1.0;
         _isPressed = false;
@@ -51,18 +53,18 @@ class _GradientButtonState extends State<GradientButton>
 
   @override
   Widget build(BuildContext context) {
-    final bool isEnabled = widget.onTap != null;
+    final bool isEnabled = widget.onTap != null && !widget.isLoading;
 
     return GestureDetector(
       onTapDown: _onTapDown,
       onTapUp: _onTapUp,
       onTapCancel: _onTapCancel,
-      onTap: widget.onTap,
+      onTap: isEnabled ? widget.onTap : null,
       child: AnimatedScale(
         scale: _scale,
         duration: const Duration(milliseconds: 100),
         child: Opacity(
-          opacity: isEnabled ? 1.0 : 0.5,
+          opacity: widget.onTap != null ? 1.0 : 0.5,
           child: Stack(
             children: [
               Container(
@@ -78,21 +80,31 @@ class _GradientButtonState extends State<GradientButton>
                   ),
                   borderRadius: BorderRadius.circular(27),
                 ),
-                child: Center(
-                  child: Text(
-                    widget.text,
-                    style: TextStyle(
-                      color: const Color(0xFF545454),
-                      fontSize: AppFontSizes.heading2,
-                      fontWeight: AppFontWeights.heading2,
-                      fontFamily: 'Urbanist',
-                    ),
-                  ),
-                ),
-              ),
+                 child: Center(
+          child: widget.isLoading
+          ? const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF545454)),
+            ),
+          )
+              : Text(
+          widget.text,
+          style: TextStyle(
+            color: const Color(0xFF545454),
+            fontSize: AppFontSizes.heading2,
+            fontWeight: AppFontWeights.heading2,
+            fontFamily: 'Urbanist',
+          ),
+        ),
+      ),
+
+    ),
 
               // Dark overlay for pressed effect
-              if (_isPressed)
+              if (_isPressed && !widget.isLoading)
                 Container(
                   width: double.infinity,
                   height: 50,

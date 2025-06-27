@@ -18,21 +18,11 @@ import 'package:geocoding/geocoding.dart';
 
 
 class SignupScreenCard extends StatefulWidget {
-  final List<Map<String, dynamic>> states;
-  final Function(int) fetchCities;
-  final List<Map<String, dynamic>> categories;
-  final List<Map<String, dynamic>> subcategories;
-  final Future<void> Function(String categoryId) fetchSubcategoryData;
-  final List<Map<String, dynamic>> companyTypes;
+
 
   const SignupScreenCard({
     super.key,
-    required this.states,
-    required this.fetchCities,
-    required this.categories,
-    required this.subcategories,
-    required this.fetchSubcategoryData,
-    required this.companyTypes,
+
   });
 
   @override
@@ -64,7 +54,19 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
   String? selectedCity;
   List<Map<String, dynamic>> cities = [];
   bool isButtonClicked = false;
-
+  List<Map<String, dynamic>> _categories = [];
+  List<Map<String, dynamic>> _subcategories = [];
+  bool isCategoryLoading = true;
+  bool isSubCategoryLoading = false;
+  List<Map<String, dynamic>> states = [];
+  bool isLoading = false;
+  bool isCityLoading = false;
+  List<Map<String, dynamic>> companyTypes = [];
+  final FocusNode _emailFocusNode = FocusNode(); // Create a FocusNode
+  final FocusNode _NameFocusNode = FocusNode(); // Create a FocusNode
+  final FocusNode _businessNameNode = FocusNode(); // Create a FocusNode
+  final FocusNode _addressNode = FocusNode(); // Create a FocusNode
+  final FocusNode _referralNameNode = FocusNode(); // Create a FocusNode
 
   void _nextStep() {
     if (_formKey.currentState?.validate() ?? false) {
@@ -116,16 +118,206 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
     }
   }
 
+  void initState() {
+    super.initState();
+    fetchStates();
+
+    fetchCategoryData();
+  }
+
+  Future<void> fetchStates() async {
+    const String url = 'https://www.savieshclub.com/restapi/vendor/getStates.php';
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      final response = await http.get(Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        print("Raw Response: $data");
+
+        if (data['states'] is List) {
+          setState(() {
+            states = (data['states'] as List)
+                .map((item) => Map<String, dynamic>.from(item))
+                .toList();
+          });
+        } else {
+          print("Error: 'states' key missing or not a list");
+        }
+
+        if (data['companyTypes'] is List) {
+          setState(() {
+            companyTypes = (data['companyTypes'] as List)
+                .map((item) => Map<String, dynamic>.from(item))
+                .toList();
+          });
+          print("✅ Loaded Company Types: $companyTypes");
+        }
+      } else {
+        print("Failed to load. Status Code: ${response.statusCode}");
+      }
+    } catch (e) {
+      print("Error: $e");
+    } finally {
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchCities(int stateId) async {
+    String url = 'https://www.savieshclub.com/restapi/vendor/getCities.php?state_id=$stateId';
+
+    print("🌐 Fetching cities for state ID: $stateId");
+    print("🔗 URL: $url");
+
+    setState(() {
+      isCityLoading = true;
+    });
+
+    try {
+      final response = await http.get(Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
+      print("📥 Response Status Code: ${response.statusCode}");
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        print("📦 Response Bodycity: $data");
+
+        final List<Map<String, dynamic>> cityList = (data['data'] as List)
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+
+        print("✅ Cities loaded: ${cityList.length}");
+        return cityList;
+      } else {
+        print("❌ Failed to load cities. Status Code: ${response.statusCode}");
+      }
+    } catch (e) {
+      print("🛑 Error while fetching cities: $e");
+    } finally {
+      setState(() {
+        isCityLoading = false;
+      });
+      print("🔄 City loading state set to false");
+    }
+
+    return []; // Return empty list on failure
+  }
+
+  Future<void> fetchCategoryData() async {
+
+    setState(() {
+      isCategoryLoading = true;
+    });
+
+    final url = Uri.parse('https://www.savieshclub.com/restapi/home/category.php');
+    print("Fetching category data from: $url");
+
+    try {
+      final response = await http.get(url,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
+      print("Response received with status code: ${response.statusCode}");
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        print("Raw Response Data: $data");
+
+        if (data['status'] == 'success' && data['data'] != null) {
+          setState(() {
+            _categories = List<Map<String, dynamic>>.from(data['data']);
+          });
+          print("Categories Loaded Successfully: $_categories");
+        } else {
+          print("Error: API response did not return 'success' or data is null.");
+        }
+      } else {
+        print("Error: Server returned status code ${response.statusCode} with body: ${response.body}");
+      }
+    } catch (e) {
+      print("Exception occurred while fetching category data: $e");
+    }finally {
+      setState(() {
+        isCategoryLoading = false;
+      });
+    }
+  }
+
+  Future<void> fetchSubcategoryData(String categoryId) async {
+    setState(() {
+      isSubCategoryLoading = true;
+    });
+    final url = Uri.parse('https://www.savieshclub.com/restapi/home/subcategory.php?category_id=$categoryId');
+    print("Fetching subcategory data from: $url");
+
+    try {
+      final response = await http.get(url,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
+
+      print("Response received with status code: ${response.statusCode}");
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        print("Raw Subcategory Response Data: $data");
+
+        if (data['status'] == 'success' && data['data'] != null) {
+          // Extract the 'subcategories' list from 'data'
+          setState(() {
+            _subcategories = List<Map<String, dynamic>>.from(data['data']['subcategories']);
+          });
+          print("Subcategories Loaded Successfully: $_subcategories");
+        } else {
+          print("Error: Subcategory API response did not return 'success' or data is null.");
+        }
+      } else {
+        print("Error: Server returned status code ${response.statusCode} with body: ${response.body}");
+      }
+    } catch (e) {
+      print("Exception occurred while fetching subcategory data: $e");
+    }finally {
+      setState(() {
+        isSubCategoryLoading = false;
+      });
+    }
+  }
 
   Future<void> signup(BuildContext context) async {
     if (businessCategoryController.text.isEmpty ||
         subCategoryController.text.isEmpty) {
-
+      _showGradientErrorDialog(context, "Please select both business category and subcategory.");
       return;
     }
 
-    final url =
-        Uri.parse('https://www.savieshclub.com/restapi/vendor/signup.php');
+    final url = Uri.parse('https://www.savieshclub.com/restapi/vendor/signup.php');
 
     final body = {
       "name": fullNameController.text.trim(),
@@ -137,26 +329,26 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
       "location": location ?? '',
       "latitude": latitude?.toString() ?? '',
       "longitude": longitude?.toString() ?? '',
-      "catid": widget.categories
+      "catid": _categories
           .firstWhere(
             (cat) => cat['category'] == businessCategoryController.text,
-            orElse: () => {'id': ''},
-          )['id']
+        orElse: () => {'id': ''},
+      )['id']
           .toString(),
       "category": businessCategoryController.text,
-      "subcatid": widget.subcategories
+      "subcatid": _subcategories
           .firstWhere(
             (sub) => sub['subcategory'] == subCategoryController.text,
-            orElse: () => {'id': ''},
-          )['id']
+        orElse: () => {'id': ''},
+      )['id']
           .toString(),
       "subcategory": subCategoryController.text,
       "businessname": businessNameController.text.trim(),
-      "companytypeid": widget.companyTypes
+      "companytypeid": companyTypes
           .firstWhere(
             (type) => type['name'] == selectedCompanyType,
-            orElse: () => {'id': ''},
-          )['id']
+        orElse: () => {'id': ''},
+      )['id']
           .toString(),
       "companytype": selectedCompanyType ?? '',
       "referral_code": referralController.text.trim(),
@@ -185,30 +377,21 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
 
           _showDialog(
             context,
-            title: 'Signup Successful',
-            content: 'Signup successful. Please verify your email with the OTP sent.',
-            isError: false,
+            title: 'Sign-Up Successful!',
+            content: 'Please verify your email using the OTP we’ve sent',
             onOkay: () {
               Navigator.pushReplacementNamed(context, '/dashboard');
             },
           );
-
         } else {
-          throw Exception('${responseBody['message']}');
+          _showGradientErrorDialog(context, responseBody['message']);
         }
-      }
-
-      else {
-        throw Exception('Failed with status code: ${response.statusCode}');
+      } else {
+        _showGradientErrorDialog(context, 'Failed with status code: ${response.statusCode}');
       }
     } catch (error) {
       print("❌ Error occurred: $error");
-      _showDialog(
-        context,
-        title: 'Error',
-        content: error.toString(),
-        isError: true,
-      );
+      _showGradientErrorDialog(context, error.toString());
     }
   }
 
@@ -216,84 +399,142 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
       BuildContext context, {
         required String title,
         required String content,
-        required bool isError,
         VoidCallback? onOkay,
       }) {
     showDialog(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: false, // Prevent tap outside to dismiss
       builder: (context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-            side: const BorderSide(
-              color: Color(0xFFFEEB89),
-              width: 0.5,
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          backgroundColor: const Color(0xFF101010),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
+        );
+      },
+    );
+  }
+  void _showGradientErrorDialog(BuildContext context, String message) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.charcoal,
+                  AppColors.charcoalDark,
+                ],
+              ),
+            ),
+            padding:  EdgeInsets.all(20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  title,
-                  style: const TextStyle(
-                    color: Color(0xFFFEEB89),
-                    fontSize: 20,
+                  'Error',
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontSize: 22,
                     fontWeight: FontWeight.bold,
+                    fontFamily: 'Urbanist',
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 15),
                 Text(
-                  content,
-                  style: const TextStyle(
+                  message,
+                  style: TextStyle(
                     color: Colors.white,
                     fontSize: 16,
+                    fontFamily: 'Urbanist',
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 20),
-                if (isError)
-                  Center(
-                    child: TextButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                      },
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFFFEEB89),
-                      ),
-                      child: const Text(
-                        'OK',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                const SizedBox(height: 25),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.charcoalDark,
+                    backgroundColor: AppColors.yellowHead,
+                    textStyle: const TextStyle(fontWeight: FontWeight.bold),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                  )
-                else
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      TextButton(
-                        onPressed: () {
-                          if (onOkay != null) onOkay();
-                        },
-                        style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFFFEEB89),
-                        ),
-                        child: const Text(
-                          'OK',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
+                    minimumSize: const Size(100, 40),
                   ),
+                  child: const Text('OK'),
+                ),
               ],
             ),
           ),
@@ -301,6 +542,7 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
       },
     );
   }
+
 
   void _openMapDialog(BuildContext context) {
     showDialog(
@@ -342,6 +584,11 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
     );
   }
 
+  Future<void> _handleLocationTap(BuildContext context) async {
+
+    _openMapDialog(context);
+  }
+
   @override
   void dispose() {
     emailController.dispose();
@@ -352,7 +599,7 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
   @override
   Widget build(BuildContext context) {
     final List<String> stateNames =
-        widget.states.map((state) => state['name']?.toString() ?? '').toList();
+        states.map((state) => state['name']?.toString() ?? '').toList();
 
     final List<String> cityNames =
         cities.map((city) => city['name']?.toString() ?? '').toList();
@@ -407,6 +654,7 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
                     obscureText: false,
                     validator: (val) => val == null || val.isEmpty ? 'Required' : null,
                     isRequired: true,
+                    focusNode: _NameFocusNode, // Assign the FocusNode
                   ),
                   const SizedBox(height: 16),
                   CustomDarkTextField(
@@ -415,6 +663,8 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
                     keyboardType: TextInputType.emailAddress,
                     obscureText: false,
                     isRequired: true,
+                    focusNode: _emailFocusNode, // Assign the FocusNode
+
                     validator: (val) {
                       if (val == null || val.isEmpty) {
                         return 'Required';
@@ -455,37 +705,46 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
                     value: businessCategoryController.text.isNotEmpty
                         ? businessCategoryController.text
                         : null,
-                    items: widget.categories.map((cat) => cat['category'].toString()).toList(),
+                    items: _categories.map((cat) => cat['category'].toString()).toList(),
                     onChanged: (val) async {
                       businessCategoryController.text = val ?? '';
                       setState(() {
                         subCategoryController.clear();
                       });
 
-                      final selectedCategory = widget.categories.firstWhere(
+                      final selectedCategory = _categories.firstWhere(
                             (cat) => cat['category'] == val,
                         orElse: () => {},
                       );
 
                       if (selectedCategory.isNotEmpty && selectedCategory['id'] != null) {
-                        await widget.fetchSubcategoryData(selectedCategory['id'].toString());
-                        setState(() {});
+                        await fetchSubcategoryData(selectedCategory['id'].toString());
                       }
                     },
-                    isRequired: true,  // <-- red star will appear next to label
+                    isRequired: true,
+                    isLoading: isCategoryLoading,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   Sinupcustom(
                     label: 'Business SubCategory',
                     value: subCategoryController.text.isNotEmpty ? subCategoryController.text : null,
-                    items: widget.subcategories
-                        .map((sub) => sub['subcategory'].toString())
-                        .toList(),
+                    items: _subcategories.map((sub) => sub['subcategory'].toString()).toList(),
                     onChanged: (val) {
+                      if (businessCategoryController.text.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please select a Business Category first'),
+                            backgroundColor: Colors.redAccent,
+                            duration: Duration(seconds: 2),
+                          ),
+                        );
+                        return;
+                      }
                       subCategoryController.text = val ?? '';
                       setState(() {});
                     },
-                    isRequired: true, // Add if you want the red star (optional)
+                    isRequired: true,
+                    isLoading: isSubCategoryLoading,
                   ),
                   const SizedBox(height: 16),
                   CustomDarkTextField(
@@ -496,6 +755,7 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
                     validator: (val) =>
                         val == null || val.isEmpty ? 'Required' : null,
                     isRequired: true,
+                    focusNode: _businessNameNode, // Assign the FocusNode
 
                   ),
                 ],
@@ -504,50 +764,60 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
                   Sinupcustom(
                     label: 'Company Type',
                     value: selectedCompanyType,
-                    items: widget.companyTypes
-                        .map((type) => type['name'].toString())
-                        .toList(),
+                    items: companyTypes.map((type) => type['name'].toString()).toList(),
                     onChanged: (val) {
                       setState(() {
                         selectedCompanyType = val;
                       });
                     },
-                    isRequired: true, // Add if you want the red star (optional)
+                    isRequired: true,
                   ),
+
                   const SizedBox(height: 16),
+
                   Sinupcustom(
                     label: 'State',
                     value: selectedState,
-                    items: stateNames,
+                    items: states.map((s) => s['name'].toString()).toList(),
                     onChanged: (val) async {
-                      final selected = widget.states.firstWhere(
-                        (s) => s['name'] == val,
-                        orElse: () => {}, // Return an empty map instead of null
+                      final selected = states.firstWhere(
+                            (s) => s['name'] == val,
+                        orElse: () => {},
                       );
 
                       if (selected.isNotEmpty && selected['id'] != null) {
                         final stateId = int.parse(selected['id'].toString());
-                        final cityList = await widget.fetchCities(stateId);
 
                         setState(() {
                           selectedState = val;
-                          cities = cityList;
                           selectedCity = null;
+                          cities = [];
+                          isCityLoading = true;
+                        });
+
+                        final cityList = await fetchCities(stateId);
+
+                        setState(() {
+                          cities = cityList;
+                          isCityLoading = false;
                         });
                       }
                     },
-                    isRequired: true, // Add if you want the red star (optional)
-
+                    isLoading: isLoading, // 👈 Add loader here
+                    isRequired: true,
                   ),
+
                   const SizedBox(height: 16),
+
                   Sinupcustom(
                     label: 'City',
                     value: selectedCity,
-                    items: cityNames, // ❌ ERROR: cityNames is not defined
+                    items: cities.map((c) => c['name'].toString()).toList(),
                     onChanged: (val) => setState(() => selectedCity = val),
-                    isRequired: true, // Add if you want the red star (optional)
-
+                    isLoading: isCityLoading, // 👈 Add loader here
+                    isRequired: true,
                   ),
+
                 ],
 
                 /// STEP 4
@@ -560,6 +830,8 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
                     validator: (val) =>
                         val == null || val.isEmpty ? 'Required' : null,
                     isRequired: true,
+                    focusNode: _addressNode, // Assign the FocusNode
+
 
                   ),
                   const SizedBox(height: 16),
@@ -568,63 +840,71 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
                     label: 'Referral code (optional)',
                     keyboardType: TextInputType.text,
                     obscureText: false,
+                    focusNode: _referralNameNode, // Assign the FocusNode
+
                   ),
                   const SizedBox(height: 20),
                   location == null
-                      ? Locationwidget(onTap: () => _openMapDialog(context))
-                      : Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF151616),
-                      border: Border.all(color: const Color(0xFFB27B2B), width: 2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.check_circle_outline, color: Color(0xFFB27B2B)),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Location selected:\n$location',
-                                style: const TextStyle(
-                                  color: Color(0xFFB27B2B),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              GestureDetector(
-                                onTap: () => _openMapDialog(context),
-                                child: Text(
-                                  'Change Location',
+                      ?Locationwidget(onTap: () => _handleLocationTap(context))
+
+                      : GestureDetector(
+                    onTap: () => _openMapDialog(context),
+                        child: Container(
+                                            padding: const EdgeInsets.all(16),
+                                            decoration: BoxDecoration(
+                        color: const Color(0xFF151616),
+                        border: Border.all(color: const Color(0xFFB27B2B), width: 2),
+                        borderRadius: BorderRadius.circular(12),
+                                            ),
+                                            child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.check_circle_outline, color: Color(0xFFB27B2B)),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Location selected:\n$location',
                                   style: const TextStyle(
-                                    color: Colors.white,
-                                    decoration: TextDecoration.underline,
-                                    fontSize: 13,
+                                    color: Color(0xFFB27B2B),
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Icon(Icons.location_on_outlined,size: 18,color: Colors.white,),
+                                    SizedBox(width: 8,),
+                                    Text(
+                                      'Change Location',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        decoration: TextDecoration.underline,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
+                        ],
+                                            ),
+                                          ),
+                      ),
 
                   const SizedBox(height: 20),
                   GradientButton(
                     text: 'Finish',
+                    isLoading: isButtonClicked, // 👈 will show loader
                     onTap: isButtonClicked
                         ? null
                         : () async {
                       setState(() => isButtonClicked = true);
-
                       await signup(context);
-
                       if (mounted) {
                         setState(() => isButtonClicked = false);
                       }
@@ -637,6 +917,7 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
                 if (currentStep < 4)
                   GradientButton(
                     text: 'Next',
+                    isLoading: isButtonClicked, // 👈 this controls the loader
                     onTap: isButtonClicked
                         ? null
                         : () {
@@ -645,14 +926,14 @@ class _SignupScreenCardState extends State<SignupScreenCard> {
 
                       _nextStep();
 
-                      // Simulate delay or reset immediately if needed
-                      Future.delayed(Duration(milliseconds: 500), () {
+                      Future.delayed(const Duration(milliseconds: 500), () {
                         if (mounted) {
                           setState(() => isButtonClicked = false);
                         }
                       });
                     },
                   ),
+
                 const SizedBox(height: 16),
 
                 AuthRedirectText(

@@ -38,10 +38,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
       return;
     }
 
-    String apiUrl = 'https://www.savieshclub.com/restapi/home/transactions.php?vendor_id=5';
+    String apiUrl = 'https://www.savieshclub.com/restapi/home/transactions.php?vendor_id=$vendorId';
+
+    final headers = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    };
 
     try {
-      final response = await http.get(Uri.parse(apiUrl));
+      final response = await http.get(Uri.parse(apiUrl), headers: headers);
+      print('Transaction Response Body: ${response.body}');
+
       if (response.statusCode == 200) {
         var data = json.decode(response.body);
         if (data is Map<String, dynamic> && data.containsKey("transactions")) {
@@ -50,7 +59,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
             totalEarned = double.tryParse(data['total_earned'].toString()) ?? 0;
             totalRefunded = double.tryParse(data['total_refunded'].toString()) ?? 0;
             eligibleForWithdrawal = double.tryParse(data['eligible_for_withdrawal'].toString()) ?? 0;
-            isLoading = false;
           });
         }
       }
@@ -66,33 +74,30 @@ class _TransactionScreenState extends State<TransactionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: isLoading ? _buildLoading() : _buildTransactionList(),
       backgroundColor: Colors.black,
+      body: isLoading ? _buildLoading() : _buildTransactionList(),
     );
   }
-
 
   Widget _buildLoading() {
     return const Center(child: CircularProgressIndicator(color: Colors.white));
   }
 
   Widget _buildTransactionList() {
-    return  Padding(
-      padding: const EdgeInsets.only(left: 16.0,right: 16),
+    return Padding(
+      padding: const EdgeInsets.only(left: 16.0, right: 16),
       child: Column(
         children: [
-
-          SizedBox(height: 60,),
-
+          const SizedBox(height: 60),
           Row(
-            children: [
+            children: const [
               BackButtonWidget(),
-              SizedBox(width: 77,),
+              SizedBox(width: 77),
               Text(
                 'Wallet',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: const Color(0xFFFEEB89) /* head */,
+                  color: Color(0xFFFEEB89),
                   fontSize: 20,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w700,
@@ -100,21 +105,55 @@ class _TransactionScreenState extends State<TransactionScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 30),
 
-          SizedBox(height: 30,),
+          if (transactions.isEmpty)
+            Expanded(child: _buildEmptyWalletView())
+          else ...[
+            _buildSummaryContainer(),
+            const SizedBox(height: 5),
+            Expanded(
+              child: ListView.builder(
+                itemCount: transactions.length,
+                itemBuilder: (context, index) {
+                  return _buildTransactionItem(transactions[index]);
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
-
-          _buildSummaryContainer(),
-
-          SizedBox(height: 5,),
-          Expanded(
-            child: ListView.builder(
-              itemCount: transactions.length,
-              itemBuilder: (context, index) {
-                return _buildTransactionItem(transactions[index]);
-              },
+  Widget _buildEmptyWalletView() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Image.asset(
+            'assets/images/walletempty.png',
+            width: 200,
+            height: 200,
+          ),
+          const SizedBox(height: 15),
+          const Text(
+            "There is no money in your wallet yet.",
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
             ),
           ),
+          const SizedBox(height: 8),
+          const Text(
+            "No orders have been placed yet.",
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 14,
+            ),
+          ),
+
         ],
       ),
     );
@@ -145,23 +184,22 @@ class _TransactionScreenState extends State<TransactionScreen> {
     );
   }
 
-
   Widget _buildTransactionItem(dynamic transaction) {
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SizedBox(height: 3),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              SizedBox(height: 3,),
               RichText(
                 text: TextSpan(
                   children: [
                     const TextSpan(
                       text: 'Transaction ID: ',
                       style: TextStyle(
-                        color: const Color(0xFFE6E6E6) /* white */,
+                        color: Color(0xFFE6E6E6),
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w600,
@@ -169,8 +207,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     ),
                     TextSpan(
                       text: transaction['transaction_id'],
-                      style: TextStyle(
-                        color: const Color(0xFF999999) /* light-grey */,
+                      style: const TextStyle(
+                        color: Color(0xFF999999),
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w500,
@@ -179,24 +217,20 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   ],
                 ),
               ),
-      
               Text(
                 transaction["created_at"] ?? "N/A",
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: const Color(0xFF999999) /* light-grey */,
+                style: const TextStyle(
+                  color: Color(0xFF999999),
                   fontSize: 12,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
                 ),
               ),
-      
-      
             ],
           ),
-          SizedBox(height: 5,),
-          const Divider(color:Color(0x5BD3A94A),thickness: 1.5,),
-          SizedBox(height: 5,),
+          const SizedBox(height: 5),
+          const Divider(color: Color(0x5BD3A94A), thickness: 1.5),
+          const SizedBox(height: 5),
           Row(
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
@@ -206,16 +240,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   transaction["reference_id"] ?? "N/A",
                 ),
               ),
-              const SizedBox(width: 8), // spacing between elements
+              const SizedBox(width: 8),
               Container(
                 width: 80,
                 height: 25,
                 decoration: ShapeDecoration(
                   color: const Color(0x5BD4AD55),
                   shape: RoundedRectangleBorder(
-                    side: BorderSide(
+                    side: const BorderSide(
                       width: 1,
-                      color: const Color(0x5BD4AD55),
+                      color: Color(0x5BD4AD55),
                     ),
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -234,17 +268,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
               ),
             ],
           ),
-          SizedBox(height: 5,),
+          const SizedBox(height: 5),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                  child: _buildDetailRow("Transaction Type", transaction["transaction_type"] ?? "N/A")),
-              Text(
+              Expanded(child: _buildDetailRow("Transaction Type", transaction["transaction_type"] ?? "N/A")),
+              const Text(
                 '+500',
-                textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: const Color(0xFF999999),
+                  color: Color(0xFF999999),
                   fontSize: 16,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w600,
@@ -252,11 +284,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
               ),
             ],
           ),
-          SizedBox(height: 5,),
-          const Divider(color:Color(0x5BD3A94A),thickness: 1.5,),
-          SizedBox(height: 5,),
-      
-      
+          const SizedBox(height: 5),
+          const Divider(color: Color(0x5BD3A94A), thickness: 1.5),
+          const SizedBox(height: 5),
         ],
       ),
     );
@@ -267,8 +297,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
       padding: const EdgeInsets.only(top: 4.0),
       child: Row(
         children: [
-          Text("$title: ", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.white)),
-          Expanded(child: Text(value, style: const TextStyle(fontSize: 14, color: Colors.white70), overflow: TextOverflow.ellipsis)),
+          Text(
+            "$title: ",
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.white),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 14, color: Colors.white70),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );

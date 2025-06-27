@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import 'AppFontSizes.dart';
 import 'AppFontWeights.dart';
 import 'coloors.dart';
@@ -18,7 +17,6 @@ class AuthRedirectText extends StatelessWidget {
     required this.onTap,
     this.questionColor = AppColors.greyLight,
     this.actionColor = AppColors.yellowHead,
-
   });
 
   @override
@@ -37,14 +35,18 @@ class AuthRedirectText extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         GestureDetector(
+          behavior: HitTestBehavior.translucent, // 👈 allow tap on padding
           onTap: onTap,
-          child: Text(
-            actionText,
-            style: TextStyle(
-              fontSize: AppFontSizes.small,
-              fontFamily: "Urbanist",
-              fontWeight: AppFontWeights.buttonBold,
-              color: actionColor,
+          child: Padding(
+            padding: const EdgeInsets.all(10.0), // 👈 increases tappable area
+            child: Text(
+              actionText,
+              style: TextStyle(
+                fontSize: AppFontSizes.small,
+                fontFamily: "Urbanist",
+                fontWeight: AppFontWeights.buttonBold,
+                color: actionColor,
+              ),
             ),
           ),
         ),

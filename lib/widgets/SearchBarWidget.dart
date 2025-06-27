@@ -21,8 +21,8 @@ class SearchBarWidget extends StatelessWidget {
         controller: controller,
         style: TextStyle(color: Colors.white),
         decoration: InputDecoration(
-          labelText: 'Search Contact',
-          labelStyle: TextStyle(color: Colors.white70),
+          hintText: 'Search Contact',
+          hintStyle: TextStyle(color: Colors.white70),
           prefixIcon: Icon(Icons.search, color: Colors.white70),
           suffixIcon: controller.text.isNotEmpty
               ? IconButton(

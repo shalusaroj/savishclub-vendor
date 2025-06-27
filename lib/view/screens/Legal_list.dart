@@ -133,7 +133,15 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
               const SizedBox(height: 60),
               Row(
                 children: [
-                  BackButtonWidget(),
+                  BackButtonWidget(
+                    onPressed: () {
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(builder: (context) => DashBoardScreen()),
+                            (route) => false,
+                      );
+                    },
+                  ),
                   const SizedBox(width: 40),
                   const Text(
                     'Legal support list',
@@ -159,10 +167,10 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        height: 190,
-                        width: 180,
+                        height: 129,
+                        width: 229,
                         child: Image.asset(
-                          "assets/images/kahtaempty.png",
+                          "assets/images/legallist.png",
                           fit: BoxFit.fill,
                         ),
                       ),
@@ -172,7 +180,7 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: Colors.grey,
+                          color:Color(0xFFFEEB89),
                         ),
                       ),
                     ],

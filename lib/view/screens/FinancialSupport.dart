@@ -14,6 +14,7 @@ class ThemedInputContainer extends StatelessWidget {
   const ThemedInputContainer({super.key, required this.child, this.height = 49});
 
   @override
+
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
@@ -62,6 +63,8 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
   final TextEditingController _complianceRequirementController = TextEditingController();
   final TextEditingController _emergencyReasonController = TextEditingController();
   final TextEditingController _additionalDetailsController = TextEditingController();
+  bool _isPressed = false; // <-- Add this in your _FinancialsupportFormState class
+
 
   String? _supportType;
   bool _isSubmitting = false;
@@ -168,37 +171,18 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
 
       if (response.statusCode == 200) {
         if (context.mounted) {
-          await showDialog(
-            context: context,
-            builder: (context) {
-              return AlertDialog(
-                backgroundColor: Colors.black,
-                title: const Text(
-                  "Success",
-                  style: TextStyle(color: Color(0xFFD4AD55)),
-                ),
-                content: const Text(
-                  "✅ Financial Support Request Submitted Successfully",
-                  style: TextStyle(color: Colors.white),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () {
-                      Navigator.of(context).pop(); // Close dialog
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(builder: (context) => FinancialSupportScreenList()),
-                      );
-                    },
-                    child: const Text(
-                      "OK",
-                      style: TextStyle(color: Color(0xFFD4AD55)),
-                    ),
-                  ),
-                ],
+          _showDialog(
+            context,
+            title: 'Success',
+            content: 'Financial support request submitted successfully!',
+            onOkay: () {
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (context) => FinancialSupportScreenList()),
               );
             },
           );
+
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("❌ Error: ${response.body}")));
@@ -210,6 +194,94 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("🚨 Network Error. Please try again.")));
     }
   }
+
+
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -242,13 +314,13 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildSectionTitle("Select Type of Financial Support"),
+                    _buildSectionTitle("Select Type of Financial Support", isRequired: true),
                     CustomDropdown<String>(
                       hint: "Select Financial Support Type",
                       value: _supportType,
                       items: ["GST Filing", "ITR Filing", "Business Compliance", "Emergency Fund", "Other"],
                       onChanged: (val) => setState(() => _supportType = val),
-                      validator: (val) => val == null ? 'Please select an option' : null,
+                      validator: (val) => val == null ? 'Please Select Financial Support Type' : null,
                     ),
 
                     if (_supportType == "GST Filing") _buildGSTSection(),
@@ -256,92 +328,107 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
                     if (_supportType == "Business Compliance") _buildComplianceSection(),
                     if (_supportType == "Emergency Fund") _buildEmergencySection(),
 
-                    _buildSectionTitle("Additional Details"),
+                    _buildSectionTitle("Additional Details", isRequired: true),
                     _buildTextField("Describe Your Issue", _additionalDetailsController, maxLines: 4),
                     const SizedBox(height: 100),
                   ],
                 ),
               ),
+
+              const SizedBox(height: 20),
+              Center(
+                child: GestureDetector(
+                  onTapDown: (_) {
+                    if (!_isSubmitting) {
+                      setState(() => _isPressed = true);
+                    }
+                  },
+                  onTapUp: (_) async {
+                    if (!_isSubmitting) {
+                      setState(() => _isPressed = false);
+                      await _submitForm();
+                    }
+                  },
+                  onTapCancel: () {
+                    if (!_isSubmitting) {
+                      setState(() => _isPressed = false);
+                    }
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 100),
+                    width: 344,
+                    height: 49,
+                    decoration: BoxDecoration(
+                      gradient: _isPressed
+                          ? const LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          Color(0xFF9A6823), // Darker pressed color
+                          Color(0xFFE5D37A),
+                          Color(0xFF9B6924),
+                        ],
+                      )
+                          : const LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          Color(0xFFB27B2B),
+                          Color(0xFFFFEC8A),
+                          Color(0xFFB37C2C),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(80),
+                    ),
+                    alignment: Alignment.center,
+                    child: _isSubmitting
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text(
+                      "Submit query",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Color(0xFF545454),
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 80),
+
             ],
           ),
         ),
       ),
-        bottomNavigationBar: Container(
-          width: double.infinity,
-          height: 112,
-          decoration: ShapeDecoration(
-            gradient: LinearGradient(
-              begin: const Alignment(0.50, -1.64),
-              end: const Alignment(0.50, 1.00),
-              colors: [
-                Colors.white.withAlpha(153),
-                const Color(0x19676767),
-              ],
-            ),
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(12),
-                topRight: Radius.circular(12),
-              ),
-            ),
-            shadows: const [
-              BoxShadow(
-                color: Color(0x3F000000),
-                blurRadius: 4,
-                offset: Offset(0, -2),
-                spreadRadius: 0,
-              ),
-            ],
-          ),
-          child: Center(
-            child: InkWell(
-              onTap: _isSubmitting ? null : _submitForm,
-              child: Container(
-                width: 344,
-                height: 49,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      Color(0xFFB27B2B),
-                      Color(0xFFFFEC8A),
-                      Color(0xFFB37C2C),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(80),
-                ),
-                alignment: Alignment.center,
-                child: _isSubmitting
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text(
-                  "Submit query",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color:Color(0xFF545454),
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        )
 
     );
   }
 
-  Widget _buildSectionTitle(String title) {
+  Widget _buildSectionTitle(String title,{bool isRequired = false}) {
     return Padding(
       padding: const EdgeInsets.only(top: 16.0, bottom: 8.0),
-      child: Text(
-        title,
-        style: const TextStyle(
-          color: Color(0xFFD4AD55),
-          fontSize: 18,
-          fontFamily: 'Urbanist',
-          fontWeight: FontWeight.w500,
-        ),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: Color(0xFFD4AD55),
+              fontSize: 18,
+              fontFamily: 'Urbanist',
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          if (isRequired)
+            const Text(
+              ' *',
+              style: TextStyle(
+                color: Colors.red,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -382,20 +469,23 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
   Widget _buildITRSection() {
     return Column(
       children: [
+        SizedBox(height: 16,),
         _buildTextField(
           "PAN Number",
           _panNumberController,
-          keyboardType: TextInputType.number,
+          keyboardType: TextInputType.text, // Use normal keyboard
           customValidator: (value) {
             if (value == null || value.isEmpty) return 'This field is required';
-            if (!RegExp(r'^\d{6}$').hasMatch(value)) return 'PAN must be exactly 6 digits';
+            if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(value.toUpperCase()))
+              return 'Enter a valid PAN (e.g. ABCDE1234F)';
             return null;
           },
           inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(6),
+            LengthLimitingTextInputFormatter(10),
+            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')), // Allow alphanumeric only
           ],
         ),
+
         _buildTextField("Last ITR Filing Date", _itrFilingDateController, isDate: true),
       ],
     );

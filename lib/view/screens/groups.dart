@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
+import '../../widgets/empty_state_widget.dart';
 import '../../widgets/listtab.dart';
 import '../../widgets/morebutton.dart';
 import 'package:path_provider/path_provider.dart';
@@ -487,19 +488,22 @@ class _GroupsPageState extends State<GroupsPage> with SingleTickerProviderStateM
           Expanded(
             child: isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : TabBarView( // Use TabBarView to enable swipe
+                : TabBarView(
               controller: _tabController,
               children: [
                 // Products Tab Content
-                ReorderableListView(
+                productGroups.isEmpty
+                    ?  EmptyStateWidget(
+                  imagePath: 'assets/images/noproduct.png',
+                  message: 'No products added yet.',
+                )
+                    : ReorderableListView(
                   padding: const EdgeInsets.all(12),
                   onReorder: (oldIndex, newIndex) {
-                    if (newIndex > oldIndex) {
-                      newIndex--;
-                    }
+                    if (newIndex > oldIndex) newIndex--;
                     final moved = productGroups.removeAt(oldIndex);
                     productGroups.insert(newIndex, moved);
-                    setState(() {}); // Trigger rebuild
+                    setState(() {});
                     _updateGroupOrder(productGroups, 'Products');
                   },
                   children: [
@@ -507,16 +511,20 @@ class _GroupsPageState extends State<GroupsPage> with SingleTickerProviderStateM
                       _buildGroupCard(context, group, 'Products'),
                   ],
                 ),
+
                 // Services Tab Content
-                ReorderableListView(
+                serviceGroups.isEmpty
+                    ?  EmptyStateWidget(
+                  imagePath: 'assets/images/noproduct.png',
+                  message: 'No services added yet.',
+                )
+                    : ReorderableListView(
                   padding: const EdgeInsets.all(12),
                   onReorder: (oldIndex, newIndex) {
-                    if (newIndex > oldIndex) {
-                      newIndex--;
-                    }
+                    if (newIndex > oldIndex) newIndex--;
                     final moved = serviceGroups.removeAt(oldIndex);
                     serviceGroups.insert(newIndex, moved);
-                    setState(() {}); // Trigger rebuild
+                    setState(() {});
                     _updateGroupOrder(serviceGroups, 'Services');
                   },
                   children: [
@@ -526,70 +534,83 @@ class _GroupsPageState extends State<GroupsPage> with SingleTickerProviderStateM
                 ),
               ],
             ),
+
           ),
         ],
       ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.all(12.0),
-        child: GestureDetector(
-          onTap: () async {
-            SharedPreferences prefs = await SharedPreferences.getInstance();
-            String? vendorId = prefs.getString('vendor_id');
-
-            if (vendorId == null) {
-              // Handle case where vendorId is not found (e.g., show a message)
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Vendor ID not found. Please log in.')),
-              );
-              return;
-            }
-
-            if (selectedTab == 'Products') {
-              final result = await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => AddProductsScreen(), // Pass vendorId if needed
-                ),
-              );
-
-              if (result == true) {
-                _fetchGroups();
-              }
-            } else {
-              final result = await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => AddServicesScreen(), // Pass vendorId if needed
-                ),
-              );
-
-              if (result == true) {
-                _fetchGroups();
-              }
-            }
-          },
-          child: Container(
-            height: 49,
-            width: double.infinity,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(36),
-              gradient: const LinearGradient(
-                colors: [
-                  Color(0xFFB27B2B),
-                  Color(0xFFFFEC8A),
-                  Color(0xFFB37C2C),
-                ],
-              ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: const Alignment(0.50, -1.64),
+            end: const Alignment(0.50, 1.00),
+            colors: [
+              Colors.white.withAlpha(153),
+              const Color(0x19676767),
+            ],
+          ),
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(25),
+            topRight: Radius.circular(25),
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x3F000000),
+              blurRadius: 4,
+              offset: Offset(0, -2),
+              spreadRadius: 0,
             ),
-            child: FittedBox(
-              child: Text(
-                selectedTab == 'Products' ? 'Add Product' : 'Add Service',
-                style: const TextStyle(
-                  color: Color(0xFF545454),
-                  fontSize: 16,
-                  fontFamily: 'Urbanist',
-                  fontWeight: FontWeight.w600,
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12.0),
+          child: GestureDetector(
+            onTap: () async {
+              SharedPreferences prefs = await SharedPreferences.getInstance();
+              String? vendorId = prefs.getString('vendor_id');
+
+              if (vendorId == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Vendor ID not found. Please log in.')),
+                );
+                return;
+              }
+
+              final result = await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => selectedTab == 'Products'
+                      ? AddProductsScreen()
+                      : AddServicesScreen(),
+                ),
+              );
+
+              if (result == true) {
+                _fetchGroups();
+              }
+            },
+            child: Container(
+              height: 49,
+              width: double.infinity,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(36),
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFFB27B2B),
+                    Color(0xFFFFEC8A),
+                    Color(0xFFB37C2C),
+                  ],
+                ),
+              ),
+              child: FittedBox(
+                child: Text(
+                  selectedTab == 'Products' ? 'Add Product' : 'Add Service',
+                  style: const TextStyle(
+                    color: Color(0xFF545454),
+                    fontSize: 16,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
@@ -601,7 +622,7 @@ class _GroupsPageState extends State<GroupsPage> with SingleTickerProviderStateM
 
   Widget _buildGroupCard(BuildContext context, Group group, String type) {
     return InkWell(
-      key: ValueKey(group.id), // Use group.id directly
+      key: ValueKey('${group.id}_$type'), // Use group.id directly
       onTap: () async {
         SharedPreferences prefs = await SharedPreferences.getInstance();
         String? vendorId = prefs.getString('vendor_id');
@@ -744,4 +765,5 @@ class _GroupsPageState extends State<GroupsPage> with SingleTickerProviderStateM
       ),
     );
   }
+
 }

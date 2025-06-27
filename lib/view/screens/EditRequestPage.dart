@@ -10,6 +10,8 @@ import 'package:video_player/video_player.dart';
 import '../../widgets/DottedBorderPainter.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
+import 'content_center.dart';
+import 'dashbord.dart';
 
 class EditRequestPage extends StatefulWidget {
   const EditRequestPage({super.key});
@@ -291,17 +293,13 @@ class _EditRequestPageState extends State<EditRequestPage> {
 
       setState(() {
         _pickedFile = picked;
-        if (['jpg', 'jpeg', 'png'].contains(ext)) {
-          _contenctImages.clear(); // Clear existing images
-          _contenctImages.add(picked);
-        } else if (['mp4', 'mov', 'avi'].contains(ext)) {
-          _contenctImages.add(picked); // Add videos without clearing
-        }
+        _contenctImages.clear(); // Clear both image and video
+        _contenctImages.add(picked); // Add new one regardless of type
       });
 
       _showImagePreviewDialog(
         files: _contenctImages,
-        initialIndex: _contenctImages.length - 1,
+        initialIndex: 0,
         onFilesUpdated: () {
           setState(() {
             _pickedFile = null;
@@ -325,15 +323,13 @@ class _EditRequestPageState extends State<EditRequestPage> {
 
       setState(() {
         _pickedFile = picked;
-        if (['jpg', 'jpeg', 'png'].contains(ext)) {
-          _contenctImages.clear(); // Clear existing images
-          _contenctImages.add(picked);
-        }
+        _contenctImages.clear(); // Clear existing content
+        _contenctImages.add(picked);
       });
 
       _showImagePreviewDialog(
         files: _contenctImages,
-        initialIndex: _contenctImages.length - 1,
+        initialIndex: 0,
         onFilesUpdated: () {
           setState(() {
             _pickedFile = null;
@@ -344,15 +340,9 @@ class _EditRequestPageState extends State<EditRequestPage> {
       print('Camera cancelled.');
     }
   }
+
   Future<void> _submitRequest() async {
     if (!_formKey.currentState!.validate()) return;
-
-    if (_pickedFile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select an edited media file')),
-      );
-      return;
-    }
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
@@ -373,7 +363,11 @@ class _EditRequestPageState extends State<EditRequestPage> {
       var request = http.MultipartRequest('POST', uri);
       request.fields['vendor_id'] = vendorId;
       request.fields['request_text'] = _requestTextController.text.trim();
-      request.files.add(await http.MultipartFile.fromPath('edited_media', _pickedFile!.path));
+
+      // Attach file only if picked
+      if (_pickedFile != null) {
+        request.files.add(await http.MultipartFile.fromPath('edited_media', _pickedFile!.path));
+      }
 
       var response = await request.send();
       final respStr = await response.stream.bytesToString();
@@ -384,28 +378,19 @@ class _EditRequestPageState extends State<EditRequestPage> {
         await _saveUploadStatus('Success');
 
         if (!mounted) return;
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => AlertDialog(
-            backgroundColor: Colors.black,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Text('Success', style: TextStyle(color: Colors.amber)),
-            content: const Text(
-              'Your edit request has been submitted successfully.',
-              style: TextStyle(color: Colors.white70),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop(); // Close dialog
-                  Navigator.of(context).pop(true); // Go back
-                },
-                child: const Text('OK', style: TextStyle(color: Colors.amber)),
-              ),
-            ],
-          ),
+
+        _showDialog(
+          context,
+          title: 'Success',
+          content: 'Your edit request has been submitted successfully!',
+          onOkay: () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (context) => VendorContentPage(initialTabIndex: 2)),
+            );
+          },
         );
+
       } else {
         await _saveUploadStatus('Failed');
         ScaffoldMessenger.of(context).showSnackBar(
@@ -424,15 +409,104 @@ class _EditRequestPageState extends State<EditRequestPage> {
     }
   }
 
-  Future<bool> _onWillPop() async {
-    if (_isLoading) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please wait for upload to finish.')),
-      );
-      return false;
-    }
-    return true;
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
+
+
+  Future<bool> _onWillPop() async {
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => VendorContentPage()),
+          (route) => false,
+    );
+    return false; // Prevent default pop
+  }
+
+
+
 
   @override
   void dispose() {
@@ -457,7 +531,15 @@ class _EditRequestPageState extends State<EditRequestPage> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    BackButtonWidget(),
+                    BackButtonWidget(
+                        onPressed: () {
+                          Navigator.pushAndRemoveUntil(
+                            context,
+                            MaterialPageRoute(builder: (context) => VendorContentPage()),
+                                (route) => false,
+                          );
+                        },
+                    ),
                     const SizedBox(width: 40),
                     Text(
                       'Content request',
@@ -475,7 +557,7 @@ class _EditRequestPageState extends State<EditRequestPage> {
                 const SizedBox(height: 60),
 
                 _buildImagePickerContainer(
-                  title: 'image & Video',
+                  title: 'Image OR Video',
                   images: _contenctImages,
                   isProfile: true,
                   onUploadTap: _showImageSourceDialog,
@@ -484,32 +566,69 @@ class _EditRequestPageState extends State<EditRequestPage> {
 
                 const SizedBox(height: 20),
 
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 4),
+                      child: RichText(
+                        text: const TextSpan(
+                          text: 'Request Text',
+                           style: const TextStyle(
+                            color: Color(0xFFD4AD55),
+                        fontSize: 18,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
 
-
-
-                TextFormField(
-                  controller: _requestTextController,
-                  maxLines: 3,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter request text';
-                    }
-                    return null;
-                  },
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'Request Text',
-                    labelStyle: TextStyle(color: Color(0xFFB27B2B)),
-                    border: OutlineInputBorder(),
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Color(0xFFB27B2B)),
+                          children: [
+                            TextSpan(
+                              text: ' *',
+                              style: TextStyle(
+                                color: Colors.red,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.white54),
+                    SizedBox(height: 8,),
+                    Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment(0.50, -1.64),
+                          end: Alignment(0.50, 1.00),
+                          colors: [AppColors.charcoal, Color(0x19676767)],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: const Color(0x5BD4AD55),
+                          width: 0.5,
+                        ),
+                      ),
+                      child: TextFormField(
+                        controller: _requestTextController,
+                        maxLines: 5,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(
+                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          border: InputBorder.none,
+                          hintText: 'Enter your request here...',
+                          hintStyle: TextStyle(color: Colors.white70),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'This field is required';
+                          }
+                          return null;
+                        },
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 20),
                 // ElevatedButton.icon(
                 //   style: ElevatedButton.styleFrom(
                 //     backgroundColor: Colors.black,
@@ -574,7 +693,7 @@ class _EditRequestPageState extends State<EditRequestPage> {
     required List<File> images,
     required bool isProfile,
     required VoidCallback onUploadTap,
-    double? fixedHeight, // add this parameter
+    double? fixedHeight,
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -640,58 +759,61 @@ class _EditRequestPageState extends State<EditRequestPage> {
                 ),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ...images.asMap().entries.take(3).map((entry) {
-                    int index = entry.key;
-                    File file = entry.value;
-                    final ext = file.path.split('.').last.toLowerCase();
+              if (images.isNotEmpty)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Builder(
+                      builder: (_) {
+                        final file = images.first;
+                        final ext = file.path.split('.').last.toLowerCase();
 
-                    return Stack(
-                      children: [
-                        GestureDetector(
-                          onTap: () {
-                            _showImagePreviewDialog(
-                              files: images,
-                              initialIndex: index,
-                              onFilesUpdated: () => setState(() {}),
-                            );
-                          },
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(5),
-                            child: (ext == 'mp4' || ext == 'mov' || ext == 'avi')
-                                ? Container(
-                              width: 33,
-                              height: 33,
-                              color: Colors.black,
-                              child: const Center(
-                                child: Icon(
-                                  Icons.videocam,
-                                  color: Colors.white,
-                                  size: 18,
+                        return Stack(
+                          children: [
+                            GestureDetector(
+                              onTap: () {
+                                _showImagePreviewDialog(
+                                  files: images,
+                                  initialIndex: 0,
+                                  onFilesUpdated: () => setState(() {}),
+                                );
+                              },
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(5),
+                                child: (['mp4', 'mov', 'avi'].contains(ext))
+                                    ? Container(
+                                  width: 33,
+                                  height: 33,
+                                  color: Colors.black,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.videocam,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                )
+                                    : Image.file(
+                                  file,
+                                  width: 33,
+                                  height: 33,
+                                  fit: BoxFit.cover,
                                 ),
                               ),
-                            )
-                                : Image.file(
-                              file,
-                              width: 33,
-                              height: 33,
-                              fit: BoxFit.cover,
                             ),
-                          ),
-                        ),
-                      ],
-                    );
-                  }),
-                ],
-              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
             ],
           ),
         );
       },
     );
   }
+
 
 }

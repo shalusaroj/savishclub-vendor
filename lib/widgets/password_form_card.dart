@@ -23,6 +23,8 @@ class PasswordFormCard extends StatefulWidget {
 
 class _PasswordFormCardState extends State<PasswordFormCard> {
   bool _isLoading = false; // ✅ Track button state
+  final FocusNode _emailFocusNode = FocusNode(); // Create a FocusNode
+
 
   Future<void> _handleSubmit() async {
     if (_isLoading) return; // ✅ Prevent double tap
@@ -68,7 +70,7 @@ class _PasswordFormCardState extends State<PasswordFormCard> {
             ),
             const SizedBox(height: 6),
             Text(
-              "Enter your email, and we'll send you a reset code.",
+              "Enter your registered email, and we'll send you a reset code.",
               style: TextStyle(
                 fontSize: AppFontSizes.heading2,
                 fontWeight: AppFontWeights.bottomText,
@@ -86,6 +88,10 @@ class _PasswordFormCardState extends State<PasswordFormCard> {
                 label: 'Email',
                 keyboardType: TextInputType.emailAddress,
                 obscureText: false,
+                focusNode: _emailFocusNode, // Assign the FocusNode
+                isRequired: true,
+
+
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
                     return 'Email is required';

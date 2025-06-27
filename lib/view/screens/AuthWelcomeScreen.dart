@@ -25,7 +25,7 @@ class _WelcomeState extends State<Welcome> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    requestPermissions();
+    //requestPermissions();
   }
 
   @override

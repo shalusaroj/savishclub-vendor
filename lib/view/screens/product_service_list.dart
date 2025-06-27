@@ -250,7 +250,6 @@ class _AddProductScreenState extends State<ProductServiceListScreen> with Ticker
       });
     }
   }
-
   Future<void> getVendorServices() async {
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -289,8 +288,6 @@ class _AddProductScreenState extends State<ProductServiceListScreen> with Ticker
       print("Error: $e");
     }
   }
-
-
   Future<void> shareCatalog() async {
     String catalogText = "Check out our product catalog:\n\n";
     for (var product in _products) {
@@ -318,7 +315,6 @@ class _AddProductScreenState extends State<ProductServiceListScreen> with Ticker
       print("Failed to generate QR code image.");
     }
   }
-
   Future<void> exportToPDF(List<Map<String, dynamic>> products) async {
     try {
       final pdf = pw.Document();

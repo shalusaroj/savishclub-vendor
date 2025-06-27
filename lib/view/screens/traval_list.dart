@@ -20,6 +20,8 @@ class _TravelListScreenState extends State<TravelListScreen> {
   bool hasMore = true;
   int currentPage = 1;
   final int limit = 10;
+  String? error;
+
 
   final ScrollController _scrollController = ScrollController();
 
@@ -86,10 +88,11 @@ class _TravelListScreenState extends State<TravelListScreen> {
     };
 
     try {
-      final response = await http.get(
-        url,
-        headers: headers,
-      );
+      final response = await http.get(url, headers: headers);
+
+      // ✅ Log the response body for debugging
+      print("🔵 Response body: ${response.body}");
+
       if (response.statusCode == 200) {
         final decodedResponse = json.decode(response.body);
 
@@ -103,7 +106,6 @@ class _TravelListScreenState extends State<TravelListScreen> {
             bookings.addAll(fetchedBookings);
           }
 
-          // If fetched less than limit, no more data
           hasMore = fetchedBookings.length == limit;
           currentPage = page;
           isLoading = false;
@@ -153,16 +155,24 @@ class _TravelListScreenState extends State<TravelListScreen> {
           padding: const EdgeInsets.only(left: 16.0, right: 16),
           child: Column(
             children: [
-              SizedBox(height: 60),
+              const SizedBox(height: 60),
               Row(
                 children: [
-                  BackButtonWidget(),
-                  SizedBox(width: 40),
-                  Text(
+                  BackButtonWidget(
+                    onPressed: () {
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(builder: (context) => DashBoardScreen()),
+                            (route) => false,
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 40),
+                  const Text(
                     'Travel support list',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: const Color(0xFFFEEB89),
+                      color: Color(0xFFFEEB89),
                       fontSize: 20,
                       fontFamily: 'Urbanist',
                       fontWeight: FontWeight.w700,
@@ -170,40 +180,43 @@ class _TravelListScreenState extends State<TravelListScreen> {
                   ),
                 ],
               ),
-              if (isLoading)
-                Expanded(child: Center(child: CircularProgressIndicator()))
-              else if (bookings.isEmpty)
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      height: 190,
-                      width: 180,
-                      child: Image.asset(
-                        "assets/images/kahtaempty.png",
-                        fit: BoxFit.fill,
+              const SizedBox(height: 16),
+              Expanded(
+                child: Center(
+                  child: isLoading
+                      ? const CircularProgressIndicator()
+                      : error != null
+                      ? Text("Error: $error", style: const TextStyle(color: Colors.red))
+                      : bookings.isEmpty
+                      ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        height: 137,
+                        width: 173,
+                        child: Image.asset(
+                          "assets/images/travallist.png",
+                          fit: BoxFit.fill,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      "No queries found yet.",
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.grey,
+                      const SizedBox(height: 12),
+                      const Text(
+                        "No queries found yet.",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFFEEB89),
+                        ),
                       ),
-                    ),
-                  ],
-                )
-              else
-                Expanded(
-                  child: ListView.builder(
+                    ],
+                  )
+                      : ListView.builder(
                     controller: _scrollController,
                     itemCount: bookings.length + (isLoadingMore ? 1 : 0),
                     itemBuilder: (context, index) {
                       if (index == bookings.length) {
-                        return Padding(
-                          padding: const EdgeInsets.all(8.0),
+                        return const Padding(
+                          padding: EdgeInsets.all(16),
                           child: Center(child: CircularProgressIndicator()),
                         );
                       }
@@ -223,6 +236,7 @@ class _TravelListScreenState extends State<TravelListScreen> {
                     },
                   ),
                 ),
+              ),
             ],
           ),
         ),
@@ -230,4 +244,5 @@ class _TravelListScreenState extends State<TravelListScreen> {
       ),
     );
   }
+
 }
