@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import '../../../core/provider/PasswordResetProvider.dart';
+import '../../../widgets/NoInternetScreen.dart';
 import '../../../widgets/chnage_form_fileds.dart';
 import '../../../widgets/header_container.dart';
+import '../helper/hasInternetConnection.dart';
 
 class ConfirmPasswordScreen extends StatefulWidget {
   final String? email;
@@ -38,6 +40,22 @@ class _ConfirmPasswordScreenState extends State<ConfirmPasswordScreen> {
       return;
     }
 
+    // 🔌 Internet Check
+    if (!await hasInternetConnection()) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoInternetScreen(
+            onRetry: () {
+              Navigator.pop(context);         // Close no internet screen
+              _submitPasswordChange();        // Retry submission
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
     final String apiUrl = "https://www.savieshclub.com/restapi/vendor/verifyotp.php";
 
     final Map<String, String> requestBody = {
@@ -61,12 +79,12 @@ class _ConfirmPasswordScreenState extends State<ConfirmPasswordScreen> {
         final responseData = json.decode(response.body);
 
         if (responseData['status'] == 'success') {
-
-
-          // ✅ Navigate to login or success screen
-          Navigator.pushReplacementNamed(context, '/login'); // or your desired route
+          Navigator.pushReplacementNamed(context, '/login');
           return;
         } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(responseData['message'] ?? 'Verification failed')),
+          );
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(

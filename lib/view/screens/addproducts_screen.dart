@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui';
 import 'package:dropdown_search/dropdown_search.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
@@ -10,10 +11,12 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:savishclub_vendor/view/screens/upload_document.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/sharedContainerDecoration.dart';
 import 'BarcodeScannerScreen.dart';
+import 'helper/hasInternetConnection.dart';
 
 class AddProductsScreen extends StatefulWidget {
   final int? productId;
@@ -127,21 +130,24 @@ class _ProductsScreenState extends State<AddProductsScreen>
 
   List<dynamic> _selectedImages = [];
   File? _selectedImage;
+  int? _editingImageIndex;
+
 
   @override
   void initState() {
     super.initState();
     fetchGroupData();
-
     _loadEmail();
+
     print("Received product ID: ${widget.productId}");
-    print("All Uploaded Images: $uploadedImageUrls");
+    print("All Uploaded Images before fetch: $uploadedImageUrls");
 
     if (productUnits.isNotEmpty) {
-      _selectedUnit = productUnits.first; // Set a default selected item
+      _selectedUnit = productUnits.first;
     }
+
     _fetchVendorCategory();
-    fetchProductData();
+    fetchProductData(); // ✅ Will handle retry inside it
   }
 
   bool validateInputs() {
@@ -151,6 +157,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
     _groupError = null;
     for (var a in _attributes) {
       a['keyError'] = null;
+      a['valueError'] = null; // clear previous value error
     }
 
     // ── Group selected? ────────────────────────────────────────────
@@ -159,11 +166,18 @@ class _ProductsScreenState extends State<AddProductsScreen>
       ok = false;
     }
 
-    // ── Attribute-type selected? (only if hasAttributes ON) ───────
+    // ── Attribute key/value validation ─────────────────────────────
     if (_hasAttributes) {
       for (var a in _attributes) {
+        // Key validation
         if (a['key'] == null || a['key'].toString().trim().isEmpty) {
           a['keyError'] = 'Select attribute type';
+          ok = false;
+        }
+
+        // Value validation
+        if (a['value'] == null || a['value'].toString().trim().isEmpty) {
+          a['valueError'] = 'Enter a value';
           ok = false;
         }
       }
@@ -191,13 +205,10 @@ class _ProductsScreenState extends State<AddProductsScreen>
                 'Pick from Gallery',
                 style: TextStyle(color: Color(0xFFFEEB89)), // Yellow text
               ),
-              onTap: () async {
-                Navigator.pop(context);
-                await _pickImage(ImageSource.gallery);
-                if (_selectedImage != null) {
-                  uploadImage();
+                onTap: () async {
+                  Navigator.pop(context);
+                  await _pickImage(ImageSource.gallery);
                 }
-              },
             ),
             ListTile(
               leading: const Icon(Icons.camera_alt, color: Color(0xFFFEEB89)),
@@ -221,6 +232,25 @@ class _ProductsScreenState extends State<AddProductsScreen>
   }
 
   Future<void> fetchGroupData() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                fetchGroupData();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -265,6 +295,25 @@ class _ProductsScreenState extends State<AddProductsScreen>
   }
 
   Future<void> _fetchVendorCategory() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                _fetchVendorCategory();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -274,7 +323,12 @@ class _ProductsScreenState extends State<AddProductsScreen>
     try {
       final response = await http.get(
         Uri.parse(apiUrl),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
       );
 
       print('Response Body: ${response.body}'); // Debugging
@@ -311,23 +365,56 @@ class _ProductsScreenState extends State<AddProductsScreen>
   Future<void> _pickImage(ImageSource source) async {
     final pickedFile = await ImagePicker().pickImage(source: source);
     if (pickedFile != null) {
+      File newImageFile = File(pickedFile.path);
+
       setState(() {
-        _selectedImage =
-            File(pickedFile.path); // Store the picked file as a File
-        _selectedImages
-            .add(pickedFile.path); // Add the file path (String) to the list
+        _selectedImage = newImageFile;
+        if (_editingImageIndex != null) {
+          _selectedImages[_editingImageIndex!] = pickedFile.path;
+        } else {
+          _selectedImages.add(pickedFile.path);
+        }
+      });
+
+      await uploadImage().then((_) {
+        if (_editingImageIndex != null) {
+          // Replace uploaded image URL at same index
+          if (uploadedImageUrls.length > _editingImageIndex!) {
+            uploadedImageUrls[_editingImageIndex!] = uploadedImageUrls.last;
+            uploadedImageUrls.removeLast();
+          }
+          _editingImageIndex = null;
+        }
       });
     }
   }
 
+
   Future<void> updateProduct() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                updateProduct();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     print('updateProduct: called');
-    final String apiUrl =
-        'https://www.savieshclub.com/restapi/vendor/editProduct.php';
+    final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/editProduct.php';
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? email = prefs.getString('email');
-    String? vendorId = prefs.getString('vendor_id'); // vendor_id को पढ़ें
+    String? vendorId = prefs.getString('vendor_id');
 
     if (email == null || email.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -347,7 +434,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
 
     final Map<String, dynamic> requestData = {
       "id": widget.productId,
-      "shopid": 1,
+      "merchant_id": vendorId.toString(),
       "product": _productNameController.text,
       "subheading": _productsubController.text,
       "content": _productContentController.text,
@@ -359,41 +446,39 @@ class _ProductsScreenState extends State<AddProductsScreen>
       "size": _sizeController.text,
       "warranty": _warrantyController.text,
       "stock": _stockNumbController.text,
-      //TODO text box number only
       "packof": _selectedUnit,
-      //TODO UNIT DROPDOWN
       "image": firstMediaUrl,
       "groupId": _selectedGroup,
-      // ✅ Send Group ID
       "groupName": _groups.firstWhere(
-          (group) => group['id'].toString() == _selectedGroup,
-          orElse: () => {'groupName': ''})['groupName'],
-      // ✅ Send Group Name
+              (group) => group['id'].toString() == _selectedGroup,
+          orElse: () => {'groupName': ''}
+      )['groupName'],
       "category": _selectedCategory,
       "categoryid": _categoryId,
-      // ✅ Now it is properly set
       "subcategory": _selectedSubcategory,
       "subcategoryid": _subcategoryId,
-      // ✅ Now it is properly set
       "brand": _brandController.text,
       "stockoption": _selectedStockStatus,
-      //TODO dropDown yes or no
       "email": email,
-      "merchant_id": vendorId,
       "gst": gstController.text,
       "vat": vatController.text,
       "barcode": barcodeController.text,
       "has_attributes": _hasAttributes ? 1 : 0,
-      "media": uploadedImageUrls.map((url) => {
-        "type": url.endsWith('.mp4') ? "video" : "image",
-        "url": url,
-        if (url.endsWith('.mp4'))
-          "thumbnail": url.replaceAll('.mp4', '_thumb.jpg')
+      "media": uploadedImageUrls.map((url) {
+        final isVideo = url.endsWith('.mp4');
+        return {
+          "type": isVideo ? "video" : "image",
+          "url": url,
+          if (isVideo) "thumbnail": url.replaceAll('.mp4', '_thumb.jpg'),
+        };
       }).toList(),
+
       "attributes": _attributes
     };
+    const JsonEncoder encoder = JsonEncoder.withIndent('  ');
+    final String prettyJson = encoder.convert(requestData);
+    print('🔍 Final Request JSON:\n$prettyJson');
 
-    print('Final Request Datap: ${json.encode(requestData)}');
     setState(() {
       isLoading = true;
     });
@@ -415,12 +500,12 @@ class _ProductsScreenState extends State<AddProductsScreen>
             Navigator.of(context).pop(true); // Pop to previous screen
           },
         );
-
       } else {
-        print('Failed to update product. Status Code: ${response.statusCode}');
+        print('❌ Failed to update product. Status Code: ${response.statusCode}');
+        print('❌ Response body: ${response.body}');
       }
     } catch (error) {
-      print('Error updating product: $error');
+      print('❗ Error updating product: $error');
     } finally {
       setState(() {
         isLoading = false;
@@ -438,7 +523,25 @@ class _ProductsScreenState extends State<AddProductsScreen>
     }
   }
 
-  Future<void> fetchProductData() async {
+  Future<void> fetchProductData({bool showErrorScreen = true}) async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                fetchProductData();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     final String apiUrl =
         'https://www.savieshclub.com/restapi/vendor/getProductById.php?id=${widget.productId}';
 
@@ -449,7 +552,14 @@ class _ProductsScreenState extends State<AddProductsScreen>
     print('Fetching from: $apiUrl');
 
     try {
-      final response = await http.get(Uri.parse(apiUrl));
+      final response = await http.get(Uri.parse(apiUrl),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
       print("Full API Response Body: ${response.body}");
 
       if (response.statusCode == 200) {
@@ -483,13 +593,21 @@ class _ProductsScreenState extends State<AddProductsScreen>
           gstController.text = product['gst'].toString();
           vatController.text = product['vat'].toString();
           barcodeController.text = product['barcode'].toString();
-          // Populate image list
           if (productData!['media'] != null &&
               productData!['media'].isNotEmpty) {
-            _selectedImages = productData!['media']
+            List<dynamic> mediaList = productData!['media'];
+
+            _selectedImages = mediaList
                 .map<String>((media) => media['media_url'].toString())
                 .toList();
+
+            uploadedImageUrls = mediaList
+                .map<String>((media) => media['media_url'].toString())
+                .toList();
+
+            print("✅ Loaded media for edit: $uploadedImageUrls");
           }
+
 
           // Populate attributes
           if (productData!['attributes'] != null &&
@@ -736,7 +854,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
     );
   }
 
-  void _openImageViewer(int startIndex, VoidCallback onImagesChanged) {
+  void _openImageViewer(int startIndex, VoidCallback refreshParent, VoidCallback onImagesChanged) {
     final PageController _pageController = PageController(initialPage: startIndex);
     int currentPage = startIndex;
 
@@ -797,7 +915,13 @@ class _ProductsScreenState extends State<AddProductsScreen>
                             onTap: () {
                               if (_selectedImages.isNotEmpty) {
                                 _selectedImages.removeAt(currentPage);
-                                onImagesChanged(); // 🔁 Notify parent
+                                if (uploadedImageUrls.length > currentPage) {
+                                  uploadedImageUrls.removeAt(currentPage);
+                                }
+
+                                onImagesChanged(); // 🔁 Notify UI above
+                                refreshParent();   // 🔁 Rebuild thumbnails
+
                                 if (_selectedImages.isEmpty) {
                                   Navigator.pop(context);
                                 } else {
@@ -909,7 +1033,9 @@ class _ProductsScreenState extends State<AddProductsScreen>
                   SizedBox(height: 40),
                   Container(
                     child: SingleChildScrollView(
-                      child: _buildProductUI(),
+                      child: _buildProductUI(() {
+                        setState(() {}); // This will refresh the UI after an image is deleted or changed
+                      }),
                     ),
                   ),
                 ],
@@ -925,12 +1051,12 @@ class _ProductsScreenState extends State<AddProductsScreen>
                   : 32,
             ),
             child: GestureDetector(
-              onTap: _isButtonDisabled
+              onTap: (_isButtonDisabled || isUploading)
                   ? null
                   : () async {
                 setState(() {
                   _isButtonDisabled = true;
-                  isLoading = true; // 👈 Show loader
+                  isLoading = true;
                 });
 
                 try {
@@ -951,12 +1077,13 @@ class _ProductsScreenState extends State<AddProductsScreen>
                   print('Error: $e');
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                        content: Text('An error occurred. Please try again.')),
+                      content: Text('An error occurred. Please try again.'),
+                    ),
                   );
                 } finally {
                   setState(() {
                     _isButtonDisabled = false;
-                    isLoading = false; // 👈 Hide loader
+                    isLoading = false;
                   });
                 }
               },
@@ -965,7 +1092,11 @@ class _ProductsScreenState extends State<AddProductsScreen>
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(36),
-                  gradient: const LinearGradient(
+                  gradient: (_isButtonDisabled || isUploading)
+                      ? const LinearGradient(
+                    colors: [Colors.grey, Colors.grey],
+                  )
+                      : const LinearGradient(
                     colors: [
                       Color(0xFFB27B2B),
                       Color(0xFFFFEC8A),
@@ -1007,13 +1138,13 @@ class _ProductsScreenState extends State<AddProductsScreen>
     return Container(
       width: double.infinity,
       height: height,
-      padding: const EdgeInsets.symmetric(horizontal: 12,vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0), // ✅ Set vertical: 0
       decoration: sharedContainerDecoration(),
       child: child,
     );
   }
 
-  Widget _buildProductUI() {
+  Widget _buildProductUI(VoidCallback onImagesChanged) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1084,8 +1215,9 @@ class _ProductsScreenState extends State<AddProductsScreen>
                                     onTap: () {
                                       _openImageViewer(index, () {
                                         setState(() {});
-                                      });
+                                      }, onImagesChanged); // Pass image change callback
                                     },
+
                                     child: _buildImageThumbnail(imagePath),
                                   ),
                                 );
@@ -1097,7 +1229,8 @@ class _ProductsScreenState extends State<AddProductsScreen>
                                     onTap: () {
                                       _openImageViewer(3, () {
                                         setState(() {});
-                                      });
+                                      }, onImagesChanged);
+
                                     },
                                     child: Stack(
                                       alignment: Alignment.center,
@@ -1184,64 +1317,148 @@ class _ProductsScreenState extends State<AddProductsScreen>
           ),
         ),
         SizedBox(height: 40),
+
         buildThemedContainer(
           child: TextField(
             controller: _productNameController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
-
             decoration: InputDecoration(
-              hintText: 'Enter Product Name',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Enter Product Name',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder( // ✅ Transparent border to allow label float
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "", // Optional: hide counter
             ),
           ),
         ),
+
         SizedBox(height: 16),
         buildThemedContainer(
           child: TextField(
             controller: _productsubController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
-              hintText: 'Enter Product subheading',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Product Subheading',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
+
         SizedBox(height: 16),
         buildThemedContainer(
           child: TextField(
             controller: _productfatureController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
-              hintText: 'Enter Product Features',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Product Features',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
+
         SizedBox(height: 16),
         buildThemedContainer(
           height: 100,
           child: TextField(
             controller: _productContentController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
@@ -1249,12 +1466,40 @@ class _ProductsScreenState extends State<AddProductsScreen>
             maxLines: null,
             expands: true,
             decoration: InputDecoration(
-              hintText: 'Enter Product Content',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Product Content',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
+
         SizedBox(height: 16),
         Row(
           children: [
@@ -1262,18 +1507,45 @@ class _ProductsScreenState extends State<AddProductsScreen>
               flex: 3,
               child: buildThemedContainer(
                 child: TextField(
-                  controller: _SpriceController,
+                  controller: _RpriceController,
                   style: TextStyle(
-                    color: Colors.grey[700],
+                    color: Colors.grey[500],
                     fontSize: 14,
                     fontFamily: 'Urbanist',
                     fontWeight: FontWeight.w500,
                   ),
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    hintText: 'Enter MRP',
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 16),
+                    labelText: 'MRP',
+                    labelStyle: TextStyle(
+                      color: Colors.grey[500],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                    floatingLabelBehavior: FloatingLabelBehavior.auto,
+                    isCollapsed: false,
+                    border: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                    hintText: '',
+                    hintStyle: TextStyle(
+                      color: Colors.grey[500],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w400,
+                    ),
+                    counterText: "",
                   ),
                 ),
               ),
@@ -1283,18 +1555,45 @@ class _ProductsScreenState extends State<AddProductsScreen>
               flex: 3,
               child: buildThemedContainer(
                 child: TextField(
-                  controller: _RpriceController,
+                  controller: _SpriceController,
                   style: TextStyle(
-                    color: Colors.grey[700],
+                    color: Colors.grey[500],
                     fontSize: 14,
                     fontFamily: 'Urbanist',
                     fontWeight: FontWeight.w500,
                   ),
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    hintText: 'Enter Sale Price',
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 16),
+                    labelText: 'Sale Price',
+                    labelStyle: TextStyle(
+                      color: Colors.grey[500],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                    floatingLabelBehavior: FloatingLabelBehavior.auto,
+                    isCollapsed: false,
+                    border: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                    hintText: '',
+                    hintStyle: TextStyle(
+                      color: Colors.grey[500],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w400,
+                    ),
+                    counterText: "",
                   ),
                 ),
               ),
@@ -1305,23 +1604,26 @@ class _ProductsScreenState extends State<AddProductsScreen>
         buildThemedContainer(
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
+              isExpanded: true, // ✅ This ensures dropdown takes available width
               value: _selectedCategory,
               style: TextStyle(
-                color: Colors.grey[700],
+                color: Colors.grey[500],
                 fontSize: 14,
                 fontFamily: 'Urbanist',
                 fontWeight: FontWeight.w500,
               ),
-              iconEnabledColor: Colors.grey[700], // 👈 Enabled icon color
-              iconDisabledColor: Colors.grey[700], // 👈 Disabled icon color
+              iconEnabledColor: Colors.grey[500],
+              iconDisabledColor: Colors.grey[500],
               items: _selectedCategory != null
                   ? [
                 DropdownMenuItem<String>(
                   value: _selectedCategory,
                   child: Text(
                     _selectedCategory!,
+                    overflow: TextOverflow.ellipsis, // ✅ Prevents overflow
+                    maxLines: 1,
                     style: TextStyle(
-                      color: Colors.grey[700],
+                      color: Colors.grey[500],
                       fontSize: 14,
                       fontFamily: 'Urbanist',
                       fontWeight: FontWeight.w500,
@@ -1333,8 +1635,9 @@ class _ProductsScreenState extends State<AddProductsScreen>
               onChanged: null,
               hint: Text(
                 'Category',
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Colors.grey[700],
+                  color: Colors.grey[500],
                   fontSize: 14,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
@@ -1348,23 +1651,26 @@ class _ProductsScreenState extends State<AddProductsScreen>
         buildThemedContainer(
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
+              isExpanded: true,
               value: _selectedSubcategory,
               style: TextStyle(
-                color: Colors.grey[700],
+                color: Colors.grey[500],
                 fontSize: 14,
                 fontFamily: 'Urbanist',
                 fontWeight: FontWeight.w500,
               ),
-              iconEnabledColor: Colors.grey[700], // 👈 Enabled icon color
-              iconDisabledColor: Colors.grey[700], // 👈 Disabled icon color
+              iconEnabledColor: Colors.grey[500],
+              iconDisabledColor: Colors.grey[500],
               items: _selectedSubcategory != null
                   ? [
                 DropdownMenuItem<String>(
                   value: _selectedSubcategory,
                   child: Text(
                     _selectedSubcategory!,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                     style: TextStyle(
-                      color: Colors.grey[700],
+                      color: Colors.grey[500],
                       fontSize: 14,
                       fontFamily: 'Urbanist',
                       fontWeight: FontWeight.w500,
@@ -1376,8 +1682,9 @@ class _ProductsScreenState extends State<AddProductsScreen>
               onChanged: null,
               hint: Text(
                 'Subcategory',
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Colors.grey[700],
+                  color: Colors.grey[500],
                   fontSize: 14,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
@@ -1386,6 +1693,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
             ),
           ),
         ),
+
 
         SizedBox(height: 16),
 
@@ -1408,7 +1716,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
                   searchFieldProps: TextFieldProps(
                     cursorColor: AppColors.yellowHead,
                     style: TextStyle(
-                      color: Colors.grey[700],
+                      color: Colors.grey[500],
                       fontFamily: 'Urbanist',
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
@@ -1418,12 +1726,12 @@ class _ProductsScreenState extends State<AddProductsScreen>
                       fillColor: Theme.of(context).colorScheme.primary.withOpacity(0.1),
                       hintText: "Search Group",
                       hintStyle: TextStyle(
-                        color: Colors.grey[600],
+                        color: Colors.grey[500],
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w400,
                       ),
-                      prefixIcon: Icon(Icons.search, color: Colors.grey[600]),
+                      prefixIcon: Icon(Icons.search, color: Colors.grey[500]),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide: BorderSide(color: AppColors.yellowHead),
@@ -1493,7 +1801,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
                     return Text(
                       sel['groupName'],
                       style: TextStyle(
-                        color: Colors.grey[700],
+                        color: Colors.grey[500],
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w500,
@@ -1505,7 +1813,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
                     text: TextSpan(
                       text: 'Select Group ',
                       style: TextStyle(
-                        color: Colors.grey[700],
+                        color: Colors.grey[500],
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w500,
@@ -1543,17 +1851,46 @@ class _ProductsScreenState extends State<AddProductsScreen>
           child: TextField(
             controller: _brandController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
-            ),            decoration: InputDecoration(
-              hintText: 'Brand Name',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+            ),
+            decoration: InputDecoration(
+              labelText: 'Brand Name',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
+
         SizedBox(height: 16),
         buildThemedContainer(
           child: DropdownSearch<String>(
@@ -1562,10 +1899,10 @@ class _ProductsScreenState extends State<AddProductsScreen>
             dropdownDecoratorProps: DropDownDecoratorProps(
               dropdownSearchDecoration: InputDecoration(
                 hintText: "Select Unit",
-                hintStyle: TextStyle(
-                  color: Colors.grey[700],
-                  fontFamily: 'Urbanist',
+                hintStyle:TextStyle(
+                  color: Colors.grey[500],
                   fontSize: 14,
+                  fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
                 ),
                 filled: true,
@@ -1577,7 +1914,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
               return Text(
                 selectedItem ?? "Select Unit",
                 style: TextStyle(
-                  color: Colors.grey[700], // 👈 Selected value text color
+                  color: Colors.grey[500], // 👈 Selected value text color
                   fontFamily: 'Urbanist',
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
@@ -1608,7 +1945,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
                 decoration: InputDecoration(
                   hintText: "Search...",
                   hintStyle: TextStyle(
-                    color: Colors.grey[600],
+                    color: Colors.grey[500],
                     fontFamily: 'Urbanist',
                   ),
                   enabledBorder: OutlineInputBorder(
@@ -1664,7 +2001,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
                Text(
                 'Stock Status',
                 style: TextStyle(
-                  color: Colors.grey[700],
+                  color: Colors.grey[500],
                   fontSize: 14,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
@@ -1684,7 +2021,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
                   hint:  Text(
                     'In Stock or Not',
                     style: TextStyle(
-                      color: Colors.grey[700],
+                      color: Colors.grey[500],
                       fontSize: 16,
                       fontFamily: 'Urbanist',
                       fontWeight: FontWeight.w500,
@@ -1702,7 +2039,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
                       return Text(
                         value,
                         style: TextStyle(
-                          color: Colors.grey[700],
+                          color: Colors.grey[500],
                           fontSize: 16,
                           fontFamily: 'Urbanist',
                           fontWeight: FontWeight.w500,
@@ -1736,49 +2073,132 @@ class _ProductsScreenState extends State<AddProductsScreen>
           child: TextField(
             controller: _stockNumbController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
-              hintText: 'Stock Quantity',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Stock Quantity',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
+
         SizedBox(height: 16),
         buildThemedContainer(
           child: TextField(
             controller: _colorController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
-              hintText: 'Enter Color',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Enter Color',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
+
         SizedBox(height: 16),
         buildThemedContainer(
           child: TextField(
             controller: _sizeController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
-              hintText: 'Enter Size',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Size',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
@@ -1787,32 +2207,89 @@ class _ProductsScreenState extends State<AddProductsScreen>
           child: TextField(
             controller: _warrantyController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
-              hintText: 'Enter Warranty',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Warranty',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
+
         SizedBox(height: 16),
         buildThemedContainer(
           child: TextField(
             controller: gstController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
-              hintText: 'GST',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Enter GST%',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
@@ -1820,25 +2297,55 @@ class _ProductsScreenState extends State<AddProductsScreen>
         buildThemedContainer(
           child: TextField(
             controller: vatController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
-              hintText: 'VAT',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 16),
+              labelText: 'Enter VAT%',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
             ),
           ),
         ),
+
         SizedBox(height: 16),
         BarcodeInputWithScanner(
-          controller: barcodeController, // Pass your existing controller
-          hintText: 'Product Barcode', // Optional: You can customize the hint text
-          // You can also adjust height if needed, e.g., height: 60,
+          controller: barcodeController,
+          labelText: 'Product Barcode',
         ),
+
         SizedBox(height: 16),
         SwitchListTile(
           title: Text("Has Attributes?", style: TextStyle(
@@ -1889,7 +2396,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
                                       text: TextSpan(
                                         text: 'Select Attribute Type ',
                                         style: TextStyle(
-                                          color: Colors.grey[700],
+                                          color: Colors.grey[500],
                                           fontSize: 14,
                                           fontFamily: 'Urbanist',
                                           fontWeight: FontWeight.w500,
@@ -1907,6 +2414,10 @@ class _ProductsScreenState extends State<AddProductsScreen>
                                       setState(() {
                                         attr['key'] = val!;
                                         attr['keyError'] = null; // clear error
+                                        // When the attribute type changes, it's good practice
+                                        // to reset its default status unless specific logic
+                                        // is needed to carry it over.
+                                        attr['is_default'] = false;
                                       });
                                     },
                                     items: ['size', 'color', 'brand', 'custom'].map((type) {
@@ -1915,7 +2426,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
                                         child: Text(
                                           type,
                                           style: TextStyle(
-                                            color: Colors.grey[700],
+                                            color: Colors.grey[500],
                                             fontSize: 14,
                                             fontFamily: 'Urbanist',
                                             fontWeight: FontWeight.w500,
@@ -1943,58 +2454,93 @@ class _ProductsScreenState extends State<AddProductsScreen>
                               ],
                             ),
                           ),
-
-
-
                         ),
                       ],
                     ),
                     SizedBox(height: 16),
-                    Row(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: buildThemedContainer(
-                            child: TextField(
-                              controller: TextEditingController(text: attr['value']),
-                              onChanged: (val) => attr['value'] = val,
-                              style: TextStyle(color: Color(0xFF999999)),
-                              decoration: InputDecoration(
-                                hintText: 'Value',
-                                border: InputBorder.none,
-                                contentPadding:
-                                    EdgeInsets.symmetric(vertical: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: buildThemedContainer(
+                                height: 90,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    TextField(
+                                      controller: TextEditingController(text: attr['value']),
+                                      onChanged: (val) => attr['value'] = val,
+                                      style: const TextStyle(
+                                        color: Color(0xFF999999),
+                                        fontSize: 14,
+                                        fontFamily: 'Urbanist',
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      decoration: InputDecoration(
+                                        label: RichText(
+                                          text: TextSpan(
+                                            text: 'Value ',
+                                            style: TextStyle(
+                                              color: Colors.grey[500],
+                                              fontSize: 14,
+                                              fontFamily: 'Urbanist',
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                            children: const [
+                                              TextSpan(
+                                                text: '*',
+                                                style: TextStyle(
+                                                  color: Colors.red,
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                        isCollapsed: false,
+                                        border: OutlineInputBorder(
+                                          borderSide: BorderSide(color: Colors.transparent),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        enabledBorder: OutlineInputBorder(
+                                          borderSide: BorderSide(color: Colors.transparent),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        focusedBorder: OutlineInputBorder(
+                                          borderSide: BorderSide(color: Colors.transparent),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 0),
+                                      ),
+                                    ),
+
+                                    // ✅ Error message inside the container
+                                    if (attr['valueError'] != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 12.0, top: 4),
+                                        child: Text(
+                                          attr['valueError'],
+                                          style: const TextStyle(
+                                            color: Colors.red,
+                                            fontSize: 12,
+                                            fontFamily: 'Urbanist',
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
                       ],
                     ),
-                    SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: buildThemedContainer(
-                            child: TextField(
-                              controller: TextEditingController(text: attr['rprice']),
-                              onChanged: (val) => attr['rprice'] = val,
-                              keyboardType: TextInputType.number,
-                              style: TextStyle(
-                                color: Colors.grey[700],
-                                fontSize: 14,
-                                fontFamily: 'Urbanist',
-                                fontWeight: FontWeight.w500,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Enter MRP',
-                                border: InputBorder.none,
-                                contentPadding:
-                                    EdgeInsets.symmetric(vertical: 16),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+
                     SizedBox(height: 16),
                     Row(
                       children: [
@@ -2005,16 +2551,34 @@ class _ProductsScreenState extends State<AddProductsScreen>
                               onChanged: (val) => attr['dprice'] = val,
                               keyboardType: TextInputType.number,
                               style: TextStyle(
-                                color: Colors.grey[700],
+                                color: Colors.grey[500],
                                 fontSize: 14,
                                 fontFamily: 'Urbanist',
                                 fontWeight: FontWeight.w500,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'Enter Sale Price',
-                                border: InputBorder.none,
-                                contentPadding:
-                                    EdgeInsets.symmetric(vertical: 16),
+                                labelText: 'Enter Additional Price',
+                                labelStyle: TextStyle(
+                                  color: Colors.grey[500],
+                                  fontSize: 14,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                isCollapsed: false,
+                                border: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(vertical: 14, horizontal: 0),
                               ),
                             ),
                           ),
@@ -2031,16 +2595,34 @@ class _ProductsScreenState extends State<AddProductsScreen>
                               onChanged: (val) => attr['stock'] = val,
                               keyboardType: TextInputType.number,
                               style: TextStyle(
-                                color: Colors.grey[700],
+                                color: Colors.grey[500],
                                 fontSize: 14,
                                 fontFamily: 'Urbanist',
                                 fontWeight: FontWeight.w500,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'Stock',
-                                border: InputBorder.none,
-                                contentPadding:
-                                    EdgeInsets.symmetric(vertical: 16),
+                                labelText: 'Stock',
+                                labelStyle: TextStyle(
+                                  color: Colors.grey[500],
+                                  fontSize: 14,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                isCollapsed: false,
+                                border: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(vertical: 14, horizontal: 0),
                               ),
                             ),
                           ),
@@ -2055,17 +2637,39 @@ class _ProductsScreenState extends State<AddProductsScreen>
                             child: TextField(
                               controller: TextEditingController(text: attr['gst']),
                               onChanged: (val) => attr['gst'] = val,
+                              keyboardType: TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                              ],
                               style: TextStyle(
-                                color: Colors.grey[700],
+                                color: Colors.grey[500],
                                 fontSize: 14,
                                 fontFamily: 'Urbanist',
                                 fontWeight: FontWeight.w500,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'GST',
-                                border: InputBorder.none,
-                                contentPadding:
-                                EdgeInsets.symmetric(vertical: 16),
+                                labelText: 'Enter GST%',
+                                labelStyle: TextStyle(
+                                  color: Colors.grey[500],
+                                  fontSize: 14,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                isCollapsed: false,
+                                border: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(vertical: 14, horizontal: 0),
                               ),
                             ),
                           ),
@@ -2080,17 +2684,39 @@ class _ProductsScreenState extends State<AddProductsScreen>
                             child: TextField(
                               controller: TextEditingController(text: attr['vat']),
                               onChanged: (val) => attr['vat'] = val,
+                              keyboardType: TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                              ],
                               style: TextStyle(
-                                color: Colors.grey[700],
+                                color: Colors.grey[500],
                                 fontSize: 14,
                                 fontFamily: 'Urbanist',
                                 fontWeight: FontWeight.w500,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'VAT',
-                                border: InputBorder.none,
-                                contentPadding:
-                                EdgeInsets.symmetric(vertical: 16),
+                                labelText: 'Enter VAT%',
+                                labelStyle: TextStyle(
+                                  color: Colors.grey[500],
+                                  fontSize: 14,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                isCollapsed: false,
+                                border: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(vertical: 14, horizontal: 0),
                               ),
                             ),
                           ),
@@ -2100,39 +2726,10 @@ class _ProductsScreenState extends State<AddProductsScreen>
                     SizedBox(height: 16),
 
                     BarcodeInputWithScanner(
-                      controller: TextEditingController(text: attr['barcode']),
-                      onChanged: (val) => attr['barcode'] = val,
-                      hintText: ' Barcode', // Optional: You can customize the hint text
-                      // You can also adjust height if needed, e.g., height: 60,
+                      controller: barcodeController, // Ensure this controller is correctly managed if it's tied to a specific attribute's barcode. Right now, it's global.
+                      labelText: 'Product Barcode',
                     ),
 
-
-
-                    // Row(
-                    //   children: [
-                    //     Expanded(
-                    //       child: buildThemedContainer(
-                    //         child: TextField(
-                    //           controller: TextEditingController(text: attr['barcode']),
-                    //           onChanged: (val) => attr['barcode'] = val,
-                    //           style: TextStyle(
-                    //             color: Colors.grey[700],
-                    //             fontSize: 14,
-                    //             fontFamily: 'Urbanist',
-                    //             fontWeight: FontWeight.w500,
-                    //           ),
-                    //
-                    //           decoration: InputDecoration(
-                    //             hintText: 'Barcode',
-                    //             border: InputBorder.none,
-                    //             contentPadding:
-                    //             EdgeInsets.symmetric(vertical: 16),
-                    //           ),
-                    //         ),
-                    //       ),
-                    //     ),
-                    //   ],
-                    // ),
                     SizedBox(height: 16),
                     Row(
                       children: [
@@ -2145,10 +2742,28 @@ class _ProductsScreenState extends State<AddProductsScreen>
                                 Checkbox(
                                   value: attr['is_default'] ?? false,
                                   activeColor: AppColors.yellowHead, // 🟡 Box fill when checked
-                                  checkColor: Colors.grey[700],      // ⚙️ Checkmark color
-                                  onChanged: (val) {
+                                  checkColor: Colors.grey[500],      // ⚙️ Checkmark color
+                                  onChanged: (bool? val) {
                                     setState(() {
-                                      attr['is_default'] = val!;
+                                      // If this checkbox is being checked:
+                                      if (val == true) {
+                                        // Get the 'key' (attribute type) of the current attribute
+                                        String? currentAttrType = attr['key'];
+
+                                        // Iterate through all attributes
+                                        for (var otherAttr in _attributes) {
+                                          // If another attribute has the same 'key' (type) as the current one,
+                                          // set its 'is_default' to false.
+                                          if (otherAttr['key'] == currentAttrType) {
+                                            otherAttr['is_default'] = false;
+                                          }
+                                        }
+                                        // Then set the current attribute's 'is_default' to true
+                                        attr['is_default'] = true;
+                                      } else {
+                                        // If this checkbox is being unchecked, simply uncheck it.
+                                        attr['is_default'] = false;
+                                      }
                                     });
                                   },
                                 ),
@@ -2255,10 +2870,10 @@ class _ProductsScreenState extends State<AddProductsScreen>
                         _attributes.add(_createEmptyAttribute());
                       });
                     },
-                    icon: Icon(Icons.add, color: Colors.grey[700]),
+                    icon: Icon(Icons.add, color: Color(0xFF545454)),
                     label: Text(
                       "Add Attribute",
-                      style: TextStyle(color: Colors.grey[700]),
+                      style: TextStyle(color: Color(0xFF545454)),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.transparent,
@@ -2290,7 +2905,7 @@ class _ProductsScreenState extends State<AddProductsScreen>
               child: TextField(
                 controller: _emailController,
                 style: TextStyle(
-                  color: Colors.grey[700],
+                  color: Colors.grey[500],
                   fontSize: 14,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
@@ -2298,6 +2913,12 @@ class _ProductsScreenState extends State<AddProductsScreen>
                 readOnly: true,
                 decoration: InputDecoration(
                   hintText: 'Registered Email',
+                  hintStyle:TextStyle(
+                    color: Colors.grey[500],
+                    fontSize: 14,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.symmetric(vertical: 16),
                 ),

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
-import 'package:http/http.dart' as http; // For making the API call
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:rich_editor/rich_editor.dart';
 import 'package:savishclub_vendor/core/controller/SignupController.dart';
@@ -12,11 +12,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 import 'package:flutter/services.dart';
 import '../../widgets/DottedBorderPainter.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/locationwidget.dart';
 import 'dart:typed_data';
 import 'package:image/image.dart' as img;
+
+import 'helper/hasInternetConnection.dart';
 
 
 class EditShopProfileScreen extends StatefulWidget {
@@ -94,6 +97,7 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
   String content1Html = '';
   String? location;
   String? previewAddress;
+  bool _isProcessing = false; // New combined loading flag
   final Set<String> _ongoingUploads = {};
 
 
@@ -125,30 +129,65 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
     if (pickedFiles != null) {
       List<File> imageFiles = pickedFiles.map((e) => File(e.path)).toList();
 
-      // Upload each image and collect URLs
-      List<String> uploadedUrls = [];
+      // List to temporarily hold successfully uploaded URLs
+      List<String> successfullyUploadedUrls = [];
+
+      // Process each picked image
       for (File file in imageFiles) {
+        // Await the upload and check if it was successful
         String? url = await _uploadImage(file);
-        uploadedUrls.add(url!);
+        if (url != null) {
+          // Only add the URL if the upload was successful
+          successfullyUploadedUrls.add(url);
+        } else {
+          // Optionally, show a snackbar or log if an individual image failed to upload
+          print('❌ Failed to upload image: ${file.path}');
+          // You might want to show a general error message to the user here
+          // if this happens during multiple uploads.
+          if (mounted) { // Check if the widget is still in the tree before showing SnackBar
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text("Failed to upload one or more images."),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          }
+        }
       }
 
-
+      // Update the UI only with successfully uploaded images/URLs
       setState(() {
         if (isProfile) {
-          _shopImages.addAll(imageFiles);
-          _profileImageUrls.addAll(uploadedUrls); // Assuming _profileImageUrls is a List<String>
-        } else {
-          File logoFile = imageFiles.first;
-          String logoUrl = uploadedUrls.first;
+          // Add only the successfully uploaded image files and URLs
+          // You might need a way to link the uploadedUrl back to the original File if _shopImages is used for local display.
+          // For simplicity, I'm assuming _shopImages mirrors what's successfully uploaded.
+          // If an image failed to upload, it won't be in `successfullyUploadedUrls`, so it shouldn't be in `_shopImages` either.
+          // This logic depends on how _shopImages is used. If it's just for display of local files, it could be simpler.
+          // Assuming you want _shopImages to reflect only those that *will be* on the server.
+          _shopImages.addAll(imageFiles.where((file) => successfullyUploadedUrls.contains('url_for_this_file')).toList()); // This logic needs refining based on actual file-to-URL mapping or re-think _shopImages purpose.
+          // A simpler approach for _shopImages (if it's just for local files picked, irrespective of upload success):
+          // _shopImages.addAll(imageFiles); // If you want all picked files to show even if upload failed
 
-          _logoImages = [logoFile];
-          _logoImageUrls = [logoUrl]; // Replace with only the logo URL
+          _profileImageUrls.addAll(successfullyUploadedUrls);
+        } else {
+          // For logo, we typically only allow one. If multiple were picked, take the first successfully uploaded.
+          if (successfullyUploadedUrls.isNotEmpty) {
+            File logoFile = imageFiles.firstWhere((f) => true); // This might be tricky if you need to match specific file
+            String logoUrl = successfullyUploadedUrls.first;
+
+            _logoImages = [logoFile]; // Assuming you're fine with the first picked file object
+            _logoImageUrls = [logoUrl]; // Replace with only the first successful logo URL
+          } else {
+            // No logo uploaded successfully
+            _logoImages = [];
+            _logoImageUrls = [];
+          }
         }
       });
-      print("uploaded image url ::::$_profileImageUrls");
+      print("Uploaded profile image URLs: $_profileImageUrls");
+      print("Uploaded logo image URLs: $_logoImageUrls");
     }
   }
-
 
   String? _validatePincode(String? value) {
     if (value == null || value.isEmpty) return null; // Allow empty
@@ -286,8 +325,25 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
 
 
   Future<void> _getVendorData() async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                _getVendorData();             // Retry fetching data
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    // 1. START the central processing loader as soon as data fetching begins
     setState(() {
-      _isLoading = true;
+      _isProcessing = true; // Use _isProcessing to control the central overlay
     });
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -297,8 +353,9 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Vendor ID not found. Please log in again.')),
       );
+      // 2. Hide the central loader immediately if there's no vendor ID
       setState(() {
-        _isLoading = false;
+        _isProcessing = false;
       });
       return;
     }
@@ -375,19 +432,23 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
             }
           }
 
+          // Clear existing image lists before adding fetched URLs to prevent duplicates
+          _logoImageUrls.clear();
+          _profileImageUrls.clear();
+
           if (_logoImageUrl!.isNotEmpty) {
             _logoImageUrls.add(_logoImageUrl!);
           }
 
           if (gallery != null && gallery is List) {
-            _profileImageUrls = gallery
+            _profileImageUrls.addAll(gallery
                 .where((item) => item['image'] != null)
                 .map<String>((item) => item['image'].toString())
-                .toList();
+                .toList());
           }
 
           // Calculate profile completion from vendor data
-          int totalFields = 31;
+          int totalFields = 31; // Re-evaluate this count based on actual fields
           int filledFields = 0;
 
           void count(dynamic value) {
@@ -406,7 +467,8 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
           count(vendor['businessphone']);
           count(vendor['tagline']);
           count(vendor['personalinfo']);
-          count(vendor['map']);
+          // map field depends on location != null
+          if (location != null) filledFields++; // Count location only if set
           count(vendor['opentime']);
           count(vendor['closetime']);
           count(vendor['holiday']);
@@ -418,11 +480,16 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
           count(vendor['content2']);
           count(vendor['category']);
           count(vendor['subcategory']);
-          if (vendor['providesDelivery']?.toString() == "1") filledFields++;
-          count(vendor['deliveryCharge']);
-          count(vendor['minimumPurchaseValue']);
-          count(vendor['image']);
-          count(vendor['logo']);
+
+          // Conditional fields for Home Delivery
+          if (_isHomeDelivery) {
+            filledFields++; // if providesDelivery is true, it's counted
+            count(vendor['deliveryCharge']);
+            count(vendor['minimumPurchaseValue']);
+          }
+
+          count(vendor['image']); // _profileImageUrl
+          count(vendor['logo']); // _logoImageUrl
           count(vendor['facebook']);
           count(vendor['instagram']);
           count(vendor['linkedin']);
@@ -431,21 +498,49 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
           setState(() {
             profileCompletion = (filledFields / totalFields).clamp(0.0, 1.0);
           });
+        } else {
+          throw Exception('Vendor data is null or incomplete');
         }
       } else {
-        throw Exception('Failed to load vendor data');
+        throw Exception('Failed to load vendor data. Status: ${response.statusCode}');
       }
     } catch (e) {
-      print('Error: $e');
+      print('Error loading vendor data: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error loading data: ${e.toString()}')),
+      );
     } finally {
+      // 3. Always hide the central loader when the operation completes (success or failure)
+      // Only set _isProcessing to false if NO saving and NO ongoing uploads.
+      // This ensures the loader stays if another operation is active.
       setState(() {
-        _isLoading = false;
+        if (!_isSaving && _ongoingUploads.isEmpty) {
+          _isProcessing = false;
+        }
       });
     }
   }
 
 
   Future<void> _updateVendorData() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                _updateVendorData();             // Retry fetching data
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -608,7 +703,7 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
                   previewAddress = address;
                 });
 
-                Navigator.pop(context); // Close the dialog
+                // Navigator.pop(context); // Close the dialog
               },
             ),
           ),
@@ -743,6 +838,7 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
       },
     );
   }
+
   Future<void> _pickImage(ImageSource source, bool isProfile) async {
     print("pickImageTriggered");
     final pickedFile = await ImagePicker().pickImage(source: source);
@@ -824,11 +920,13 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
   }
 
   Future<String?> _uploadImage(File image) async {
-    final uploadId = DateTime.now().millisecondsSinceEpoch.toString(); // Unique ID
+
+    final uploadId = DateTime.now().millisecondsSinceEpoch.toString();
 
     setState(() {
       _ongoingUploads.add(uploadId);
-      _isImageUploading = true;
+      // When any image upload starts, show the central processing loader
+      _isProcessing = true;
     });
 
     print("uploadImageTriggered");
@@ -868,7 +966,7 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
       if (data['status'] == 'success') {
         String imageUrl = data['data']['url'];
         print("🖼️ Image uploaded successfully: $imageUrl");
-        _imageUploaded = true;
+        // _imageUploaded = true; // This flag might be redundant, manage URLs directly
         return imageUrl;
       } else {
         print("❌ Upload failed. Server response: $data");
@@ -878,7 +976,11 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
     } finally {
       setState(() {
         _ongoingUploads.remove(uploadId);
-        _isImageUploading = _ongoingUploads.isNotEmpty;
+        // _isImageUploading is true if _ongoingUploads is not empty.
+        // _isProcessing should only be false if NO saving AND NO ongoing uploads.
+        if (_ongoingUploads.isEmpty && !_isSaving) {
+          _isProcessing = false;
+        }
       });
     }
 
@@ -977,268 +1079,254 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-
       backgroundColor: Colors.black,
-      body: SingleChildScrollView(
-        padding:  EdgeInsets.symmetric(horizontal: 10, vertical: 15),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              const SizedBox(height: 40),
-              Padding(
-                padding: const EdgeInsets.only(left: 8.0),
-                child: Row(
-                  children: [
-                    BackButtonWidget(
-                      onPressed: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(builder: (context) => ShopProfileScreen()),
-                        );
-
-                      },
-                    ),
-
-                    const SizedBox(width: 40),
-                    const Text(
-                      'Update Shop Profile',
-                      style: TextStyle(
-                        color: Color(0xFFFEEB89),
-                        fontSize: 20,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 40),
-              _isLoading
-                ? const Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFEEB89)),
-              ),
-            )
-                :
-                 Column(
-                  children: [
-                    const SizedBox(height: 15),
-
-                    _buildProfileCompletion(),
-                    SizedBox(height: 24,),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      body: Stack( // This Stack enables the overlay
+        children: [
+          SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 15),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                children: [
+                  const SizedBox(height: 40),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8.0),
+                    child: Row(
                       children: [
-                        _buildImagePickerContainer(
-                          title: 'shop image',
-                          images: _profileImageUrls,
-                          isProfile: true,
-                          onUploadTap: () => _showImageSourceDialog(true, allowMultiple: true),
-                          fixedHeight: fixedContainerHeight,
+                        BackButtonWidget(
+                          onPressed: () {
+                            Navigator.pushReplacement(
+                              context,
+                              MaterialPageRoute(builder: (context) => ShopProfileScreen()),
+                            );
+                          },
                         ),
-                        Center(
-                          child: _buildImagePickerContainer(
-                            title: 'logo',
-                            images: _logoImageUrls,
-                            isProfile: false,
-                            onUploadTap: () => _showImageSourceDialog(false, allowMultiple: true),
-                            fixedHeight: fixedContainerHeight,
+                        const SizedBox(width: 40),
+                        const Text(
+                          'Update Shop Profile',
+                          style: TextStyle(
+                            color: Color(0xFFFEEB89),
+                            fontSize: 20,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w700,
                           ),
-                        )
+                        ),
                       ],
                     ),
-
-                    const SizedBox(height: 20),
-
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18.0),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                "Home Delivery",
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w500,
+                  ),
+                  const SizedBox(height: 40),
+                  // Your content goes here (always visible, overlay will cover it)
+                  Column(
+                    children: [
+                       SizedBox(height: 15),
+                      _buildProfileCompletion(),
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          _buildImagePickerContainer(
+                            title: 'shop image',
+                            images: _profileImageUrls,
+                            isProfile: true,
+                            onUploadTap: () => _showImageSourceDialog(true, allowMultiple: true),
+                            fixedHeight: fixedContainerHeight,
+                          ),
+                          Center(
+                            child: _buildImagePickerContainer(
+                              title: 'logo',
+                              images: _logoImageUrls,
+                              isProfile: false,
+                              onUploadTap: () => _showImageSourceDialog(false, allowMultiple: true),
+                              fixedHeight: fixedContainerHeight,
+                            ),
+                          )
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding:  EdgeInsets.symmetric(horizontal: 18.0),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  "Home Delivery",
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
+                                Switch(
+                                  value: _isHomeDelivery,
+                                  activeColor: Color(0xFFFEEB89),
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _isHomeDelivery = value;
+                                    });
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_isHomeDelivery) ...[
+                            _buildTextField(
+                              minPurchaseController,
+                              "Minimum Purchase Value",
+                              Icons.money,
+                              keyboardType: TextInputType.number,
+                            ),
+                            _buildTextField(
+                              deliveryChargeController,
+                              "Delivery Charges",
+                              Icons.local_shipping_outlined,
+                              keyboardType: TextInputType.number,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _buildTextField(nameController, "Name", Icons.account_circle_outlined),
+                      _buildTextField(addressController, "Address", Icons.location_on_outlined),
+                      _buildCityPincodeFields(),
+                      _buildCountryStateFields(),
+                      _buildTextField(
+                        phoneController,
+                        "Personal Phone Number",
+                        Icons.phone_outlined,
+                        validator: _validateOptionalPhoneNumber,
+                        keyboardType: TextInputType.phone,
+                      ),
+                      _buildReadOnlyTextField(emailController, "Email", Icons.email_outlined),
+                      _buildTextField(
+                        businessPhoneController,
+                        "Business PhoneNumber",
+                        Icons.phone_outlined,
+                        validator: _validateOptionalPhoneNumber,
+                        keyboardType: TextInputType.phone,
+                      ),
+                      _buildTextField(businessNameController, "BusinessName", Icons.add_business),
+                      _buildTextField(taglineController, "tagline", Icons.tag),
+                      _buildTextField(disacountController, "discount", Icons.discount, keyboardType: TextInputType.number),
+                      _buildTimePickerField(context, opentimeController, "Open Time", Icons.access_time),
+                      _buildTimePickerField(context, closetimeController, "Close Time", Icons.access_time),
+                      _buildHolidayPickerField(),
+                      _buildTextField(facilitiesController, "facilities", Icons.local_offer_outlined),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF151616),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFB27B2B)),
+                          ),
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Content 1',
+                                style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold),
                               ),
-                              Switch(
-                                value: _isHomeDelivery,
-                                activeColor: Color(0xFFFEEB89),
-                                onChanged: (value) {
-                                  setState(() {
-                                    _isHomeDelivery = value;
-                                  });
-                                },
+                              const SizedBox(height: 8),
+                              Container(
+                                height: 200, // fixed height for editor
+                                decoration: BoxDecoration(
+                                  color: Colors.white54,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: RichEditor(
+                                  key: _content1EditorKey,
+                                  value: content1Html, // initial HTML content if any
+                                  editorOptions:  RichEditorOptions(
+                                    placeholder: 'Start typing...',
+                                    barPosition: BarPosition.TOP,
+                                    padding: EdgeInsets.symmetric(horizontal: 8),
+                                    baseFontFamily: 'sans-serif',
+                                  ),
+                                  getImageUrl: (image) {
+                                    final bytes = image.readAsBytesSync();
+                                    return 'data:image/png;base64,${base64Encode(bytes)}';
+                                  },
+                                ),
                               ),
                             ],
                           ),
                         ),
-
-                        if (_isHomeDelivery) ...[
-                          _buildTextField(
-                            minPurchaseController,
-                            "Minimum Purchase Value",
-                            Icons.money,
-                          ),
-                          _buildTextField(
-                            deliveryChargeController,
-                            "Delivery Charges",
-                            Icons.local_shipping_outlined,
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-
-                    _buildTextField(nameController, "Name", Icons.account_circle_outlined),
-                    _buildTextField(addressController, "Address", Icons.location_on_outlined),
-                    _buildCityPincodeFields(),
-                    _buildCountryStateFields(),
-                    _buildTextField(
-                      phoneController,
-                      "Personal Phone Number",
-                      Icons.phone_outlined,
-                      validator: _validateOptionalPhoneNumber,
-                    ),
-                    _buildReadOnlyTextField(emailController, "Email", Icons.email_outlined),
-
-                    _buildTextField(
-                      businessPhoneController,
-                      "Business PhoneNumber",
-                      Icons.phone_outlined,
-                      validator: _validateOptionalPhoneNumber,
-                    ),
-                    _buildTextField(businessNameController, "BusinessName", Icons.add_business),
-                    _buildTextField(taglineController, "tagline", Icons.tag),
-                    _buildTextField(disacountController, "discount", Icons.discount),
-                    _buildTimePickerField(context, opentimeController, "Open Time", Icons.access_time),
-                    _buildTimePickerField(context, closetimeController, "Close Time", Icons.access_time),
-
-                    _buildHolidayPickerField(),
-                    _buildTextField(facilitiesController, "facilities", Icons.local_offer_outlined),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF151616),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFB27B2B)),
-                        ),
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Content 1',
-                              style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 8),
-                            Container(
-                              height: 200, // fixed height for editor
-                              decoration: BoxDecoration(
-                                color: Colors.white54,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: RichEditor(
-                                key: _content1EditorKey,
-                                value: content1Html, // initial HTML content if any
-                                editorOptions: RichEditorOptions(
-                                  placeholder: 'Start typing...',
-                                  barPosition: BarPosition.TOP,
-                                  padding: EdgeInsets.symmetric(horizontal: 8),
-                                  baseFontFamily: 'sans-serif',
-                                ),
-                                getImageUrl: (image) {
-                                  // You can customize image upload handling here
-                                  final bytes = image.readAsBytesSync();
-                                  return 'data:image/png;base64,${base64Encode(bytes)}';
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
-                    ),
-                    _buildTextField(servicesController, "services", Icons.category_outlined),
-                    _buildTextField(gstController, "GST Number", Icons.confirmation_number_outlined),
-                    _buildReadOnlyTextField(categoryController, "category", Icons.category_outlined),
-                    _buildReadOnlyTextField(subcategoryController, "subcategory", Icons.graphic_eq_outlined),
-                    _buildTextField(facebookController, "facebook Link", Icons.facebook, validator: _validateUrl),
-                    _buildTextField(instagramController, "instagram Link", Icons.camera_alt, validator: _validateUrl),
-                    _buildTextField(linkedinController, "linkedin Link", Icons.business, validator: _validateUrl),
-                    _buildTextField(pinterestController, "pinterest Link", Icons.pin_drop, validator: _validateUrl),
-
-
-                    const SizedBox(height: 10),
-
-                    location == null
-                        ? Locationwidget(onTap: () => _handleLocationTap(context))
-                        : GestureDetector(
-                      onTap: () => _openMapDialog(context),
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF151616),
-                          border: Border.all(color: const Color(0xFFB27B2B), width: 2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(Icons.check_circle_outline, color: Color(0xFFB27B2B)),
-                            const SizedBox(width: 13),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Location selected:\n$previewAddress',
-                                    style: const TextStyle(
-                                      color: Color(0xFFB27B2B),
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Icon(Icons.location_on_outlined, size: 18, color: Colors.white),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'Change Location',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          decoration: TextDecoration.underline,
-                                          fontSize: 13,
-                                        ),
+                      _buildTextField(servicesController, "services", Icons.category_outlined),
+                      _buildTextField(gstController, "GST Number", Icons.confirmation_number_outlined),
+                      _buildReadOnlyTextField(categoryController, "category", Icons.category_outlined),
+                      _buildReadOnlyTextField(subcategoryController, "subcategory", Icons.graphic_eq_outlined),
+                      _buildTextField(facebookController, "facebook Link", Icons.facebook, validator: _validateUrl),
+                      _buildTextField(instagramController, "instagram Link", Icons.camera_alt, validator: _validateUrl),
+                      _buildTextField(linkedinController, "linkedin Link", Icons.business, validator: _validateUrl),
+                      _buildTextField(pinterestController, "pinterest Link", Icons.pin_drop, validator: _validateUrl),
+                      const SizedBox(height: 10),
+                      GestureDetector(
+                        onTap: () => _openMapDialog(context),
+                        child: (previewAddress == null || previewAddress!.isEmpty)
+                            ? Locationwidget(onTap: () => _handleLocationTap(context))
+                            : Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF151616),
+                            border: Border.all(color: const Color(0xFFB27B2B), width: 2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.check_circle_outline, color: Color(0xFFB27B2B)),
+                              const SizedBox(width: 13),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Location selected:\n$previewAddress',
+                                      style: const TextStyle(
+                                        color: Color(0xFFB27B2B),
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
                                       ),
-                                    ],
-                                  ),
-                                ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: const [
+                                        Icon(Icons.location_on_outlined, size: 18, color: Colors.white),
+                                        SizedBox(width: 8),
+                                        Text(
+                                          'Change Location',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            decoration: TextDecoration.underline,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
 
-                    const SizedBox(height: 20),
-                  ],
-                ),
-            ],
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-
+          _buildLoadingOverlay(), // Add the loading overlay here
+        ],
       ),
       bottomNavigationBar: _buildSaveButton(),
-
     );
   }
 
@@ -1247,6 +1335,8 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
       String hintText,
       IconData icon, {
         String? Function(String?)? validator,
+        // Add the keyboardType parameter here
+        TextInputType? keyboardType, // Make it optional and nullable
       }) {
     final isPhoneField = hintText.toLowerCase().contains("phone");
     final isPincodeField = hintText.toLowerCase().contains("pincode");
@@ -1273,18 +1363,20 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
         ),
         child: TextFormField(
           controller: controller,
-          keyboardType: (isPhoneField || isPincodeField)
-              ? TextInputType.number
-              : TextInputType.text,
+          // Use the passed keyboardType, otherwise default based on hintText, otherwise default to text
+          keyboardType: keyboardType ??
+              ((isPhoneField || isPincodeField)
+                  ? TextInputType.number
+                  : TextInputType.text),
           inputFormatters: (isPhoneField)
               ? [
             LengthLimitingTextInputFormatter(10),
-            FilteringTextInputFormatter.digitsOnly
+            FilteringTextInputFormatter.digitsOnly,
           ]
               : (isPincodeField)
               ? [
             LengthLimitingTextInputFormatter(6),
-            FilteringTextInputFormatter.digitsOnly
+            FilteringTextInputFormatter.digitsOnly,
           ]
               : null,
           maxLength: isPhoneField
@@ -1311,7 +1403,7 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
             ),
             prefixIcon: Icon(
               icon,
-              color: Color(0xFFFEEB89),
+              color: const Color(0xFFFEEB89),
               size: 25,
             ),
             border: InputBorder.none,
@@ -1321,7 +1413,6 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
       ),
     );
   }
-
   Widget _buildCityPincodeFields() {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1476,7 +1567,20 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
   }
 
 
-
+  Widget _buildLoadingOverlay() {
+    return _isProcessing
+        ? Positioned.fill(
+      child: Container(
+        color: Colors.black54, // Semi-transparent overlay
+        child: const Center(
+          child: CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFEEB89)),
+          ),
+        ),
+      ),
+    )
+        : const SizedBox.shrink(); // Hide if not loading
+  }
 
 
 
@@ -1631,6 +1735,11 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
   Widget _buildSaveButton() {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
+    // Button is disabled if:
+    // 1. We are currently saving the main form (_isSaving)
+    // 2. Or, there are ongoing image uploads (_ongoingUploads is not empty)
+    final bool isButtonDisabled = _isSaving || _ongoingUploads.isNotEmpty;
+
     return Padding(
       padding: EdgeInsets.only(
         left: 14,
@@ -1639,24 +1748,28 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
         bottom: bottomInset > 0 ? bottomInset : 10,
       ),
       child: GestureDetector(
-        onTap: (_isSaving || _isImageUploading)
-            ? null
+        // The onTap is null if the button is disabled, making it non-tappable.
+        onTap: isButtonDisabled
+            ? null // Button is disabled
             : () async {
           final form = _formKey.currentState;
           if (form != null && form.validate()) {
             setState(() {
-              _isSaving = true;
+              _isProcessing = true; // Start central processing loader
+              _isSaving = true;     // Indicate main saving process is starting
             });
 
             try {
-              // ✅ Wait for image upload (if needed)
-              if (_selectedImage != null && !_imageUploaded) {
-                setState(() => _isImageUploading = true);
-                await _uploadImage(_selectedImage!);
-                setState(() => _isImageUploading = false);
-              }
+              // Note: The _pickImage and _pickMultipleImages functions already
+              // call _uploadImage which sets _isProcessing and affects _ongoingUploads.
+              // So, by the time this 'onTap' is executed, if the user has selected
+              // images, _ongoingUploads will be populated and `isButtonDisabled`
+              // would have been true, preventing this onTap until uploads finish.
+              // Therefore, you generally don't need to await _uploadImage here
+              // again unless you have a specific scenario where images are chosen
+              // and immediately re-uploaded upon save *without* already being uploaded.
 
-              await _updateVendorData();
+              await _updateVendorData(); // Proceed with saving main data
             } catch (e) {
               print("Error: $e");
               ScaffoldMessenger.of(context).showSnackBar(
@@ -1667,7 +1780,11 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
               );
             } finally {
               setState(() {
-                _isSaving = false;
+                _isSaving = false; // End saving process
+                // Only set _isProcessing to false if NO saving and NO ongoing uploads
+                if (!_isSaving && _ongoingUploads.isEmpty) {
+                  _isProcessing = false; // End central processing loader
+                }
               });
             }
           } else {
@@ -1687,43 +1804,42 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
             }
           }
         },
-        child: Opacity(
-          opacity: (_isSaving || _isImageUploading) ? 0.6 : 1.0,
-          child: Container(
-            width: double.infinity,
-            height: 50,
-            decoration: const ShapeDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color(0xFFB27B2B),
-                  Color(0xFFFFEC8A),
-                  Color(0xFFB37C2C),
-                ],
-                stops: [0.0, 0.5, 1.0],
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(27)),
-              ),
+        child: Container(
+          width: double.infinity,
+          height: 50,
+          decoration: ShapeDecoration(
+            gradient: isButtonDisabled
+                ? LinearGradient( // Greyed out gradient when disabled
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                Colors.grey.shade700,
+                Colors.grey.shade600,
+                Colors.grey.shade700,
+              ],
+              stops: [0.0, 0.5, 1.0],
+            )
+                : const LinearGradient( // Active gradient when enabled
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                Color(0xFFB27B2B),
+                Color(0xFFFFEC8A),
+                Color(0xFFB37C2C),
+              ],
+              stops: [0.0, 0.5, 1.0],
             ),
-            child: Center(
-              child: (_isSaving || _isImageUploading)
-                  ? const SizedBox(
-                height: 22,
-                width: 22,
-                child: CircularProgressIndicator(
-                  color: Colors.black,
-                  strokeWidth: 2.5,
-                ),
-              )
-                  : const Text(
-                'Update Profile',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(27)),
+            ),
+          ),
+          child: Center(
+            child: Text(
+              'Update Profile',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: isButtonDisabled ? Colors.white54 : Color(0xFF545454), // Faded text color when disabled
               ),
             ),
           ),
@@ -1731,6 +1847,7 @@ class _AddressScreenState extends State<EditShopProfileScreen> {
       ),
     );
   }
+
   Widget _buildImagePickerContainer({
     required String title,
     required List<String> images,

@@ -4,9 +4,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import 'Legal_list.dart';
+import 'helper/hasInternetConnection.dart';
 
 class LegalSupportForm extends StatefulWidget {
   @override
@@ -30,6 +32,24 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
   }
 
   Future<void> _submitForm() async {
+    // ✅ Check for internet first
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                _submitForm();           // Retry form submission
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -264,7 +284,26 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
                                     onTapUp: (_) async {
                                       if (!_isSubmitting) {
                                         setState(() => _isPressed = false);
-                                        await _submitForm();
+
+                                        // ✅ Internet check with retry dialog
+                                        if (!await hasInternetConnection()) {
+                                          if (context.mounted) {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) => NoInternetScreen(
+                                                  onRetry: () {
+                                                    Navigator.pop(context); // Close no-internet screen
+                                                    _submitForm();          // Retry submission
+                                                  },
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                          return;
+                                        }
+
+                                        await _submitForm(); // ✅ Proceed with safe submit
                                       }
                                     },
                                     onTapCancel: () {
@@ -280,7 +319,7 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
                                           begin: Alignment.centerLeft,
                                           end: Alignment.centerRight,
                                           colors: [
-                                            Color(0xFF9A6823), // Slightly darker gradient
+                                            Color(0xFF9A6823), // Pressed state
                                             Color(0xFFE5D37A),
                                             Color(0xFF9B6924),
                                           ],
@@ -298,7 +337,7 @@ class _LegalSupportFormState extends State<LegalSupportForm> {
                                       ),
                                       alignment: Alignment.center,
                                       child: _isSubmitting
-                                          ? const CircularProgressIndicator(color: Colors.white)
+                                          ? const CircularProgressIndicator(color: Color(0xFFFEEB89))
                                           : const Text(
                                         "Submit query",
                                         style: TextStyle(

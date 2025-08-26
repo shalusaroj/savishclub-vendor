@@ -1,168 +1,227 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
-import 'package:savishclub_vendor/view/screens/account_screen/delete.dart';
-
+import 'package:flutter/services.dart';
 import '../../../widgets/backbutton.dart';
+import '../auth_screen/forgot_password_screen.dart';
+import '../auth_screen/sinup_screen.dart';
 
-class AccountDeleteScreen extends StatefulWidget {
+class AlrtDeletionScreen extends StatefulWidget {
   final String reason;
 
-  const AccountDeleteScreen({Key? key,required this.reason}) : super(key: key);
+  const AlrtDeletionScreen({Key? key, required this.reason}) : super(key: key);
 
   @override
-  State<AccountDeleteScreen> createState() => _AccountDeleteScreenState();
+  State<AlrtDeletionScreen> createState() => _AccountDeletionScreenState();
 }
 
-class _AccountDeleteScreenState extends State<AccountDeleteScreen> {
-  final TextEditingController reasonController = TextEditingController();
+class _AccountDeletionScreenState extends State<AlrtDeletionScreen> {
+  final TextEditingController passwordController = TextEditingController();
+  bool _obscurePassword = true;
 
-  @override
-  void dispose() {
-    reasonController.dispose();
-    super.dispose();
+  void navigateToAccountDelete(String reason) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SinupScreen(),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
+      resizeToAvoidBottomInset: true,
+      body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 60),
-            Row(
-              children: const [
-                BackButtonWidget(),
-                SizedBox(width: 40),
-                Text(
-                  'Account Deletion',
-                  style: TextStyle(
-                    color: Color(0xFFFEEB89),
-                    fontSize: 20,
-                    fontFamily: 'Urbanist',
-                    fontWeight: FontWeight.w700,
+            const SizedBox(height: 20),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: const [
+                  BackButtonWidget(),
+                  SizedBox(width: 40),
+                  Text(
+                    'Account Deletion',
+                    style: TextStyle(
+                      color: Color(0xFFFEEB89),
+                      fontSize: 20,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 30),
-            SizedBox(height: 8,),
-             Text(
-              widget.reason,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFFE6E6E6),
+                ],
               ),
             ),
-            SizedBox(height: 16,),
-
-             Text(
-              "input".tr,
-              style: TextStyle(
-                fontSize: 11,
-                color: Color(0xFFE6E6E6),
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-            const SizedBox(height: 35),
-            Container(
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFF2C2C2E), // charcoal
-                    Color(0xFF1C1C1E), // charcoalDark
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-                borderRadius: BorderRadius.circular(8.0),
-              ),
-              child: TextField(
-                controller: reasonController,
-                maxLines: 4,
-                style: const TextStyle(color: Colors.white), // Input text color
-                decoration: InputDecoration(
-                  hintText: "reasons".tr,
-                  hintStyle: const TextStyle(color: Colors.white60), // Hint color
-                  helperStyle: const TextStyle(fontSize: 10, color: Colors.grey),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8.0),
-                    borderSide: BorderSide.none, // Remove the default border
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8.0),
-                    borderSide: const BorderSide(color: Colors.white),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8.0),
-                    borderSide: const BorderSide(color: Colors.white24),
-                  ),
-                  contentPadding: const EdgeInsets.all(12),
-                ),
-              ),
-            ),
-
-
-            const SizedBox(height: 40),
-
-            Center(
+            const SizedBox(height: 45),
+            Expanded(
               child: Container(
-                width: 270,
-                height: 50,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      Color(0xFFB27B2B),
-                      Color(0xFFFFEC8A),
-                      Color(0xFFB37C2C),
-                    ],
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF2C2C2E), Color(0xFF1C1C1E)],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
                   ),
-                  borderRadius: BorderRadius.circular(80),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(30),
+                    topRight: Radius.circular(30),
+                  ),
                 ),
-                child: ElevatedButton(
-                  onPressed: () {
-                    // Perform login logic here
-                    bool isLoginSuccessful = true; // Example logic
-
-                    if (isLoginSuccessful) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => AccountDeletedScreen()),
-                      );
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text("Login failed. Please try again."),
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 30),
+                        const Center(child: Ellipse783()),
+                        const SizedBox(height: 30),
+                        const Text(
+                          'For your security, please re-enter your password to continue',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.transparent,
-                    shadowColor: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(80),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                  child: Text(
-                    'accoundelete'.tr,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black, // Use black or adjust based on visibility
+                        const SizedBox(height: 25),
+
+                        // 🔐 Password Field
+                        TextField(
+                          controller: passwordController,
+                          obscureText: _obscurePassword,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            labelText: 'Password',
+                            labelStyle: const TextStyle(color: Colors.white70),
+                            hintText: 'Enter numeric password',
+                            hintStyle: const TextStyle(color: Colors.white38),
+                            filled: true,
+                            fillColor: const Color(0xFF2A2A2A),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: Colors.white24),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: Color(0xFFFEEB89)),
+                            ),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                                color: Colors.white54,
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  _obscurePassword = !_obscurePassword;
+                                });
+                              },
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        // 🔗 Forgot Password
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: GestureDetector(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) =>  ForgotPasswordScreen(),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              'Forgot Password?',
+                              style: TextStyle(
+                                color: Color(0xFFFEEB89),
+                                fontSize: 13,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 80), // bottom padding
+                      ],
                     ),
                   ),
                 ),
               ),
             ),
-
           ],
+        ),
+      ),
+
+      // ✅ Continue Button
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 15,
+        ),
+        child: GestureDetector(
+          onTap: () {
+            navigateToAccountDelete(widget.reason);
+          },
+          child: Container(
+            width: double.infinity,
+            height: 49,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  Color(0xFFB27B2B),
+                  Color(0xFFFFEC8A),
+                  Color(0xFFB37C2C),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(30),
+            ),
+            alignment: Alignment.center,
+            child: const Text(
+              'Continue',
+              style: TextStyle(
+                color: Color(0xFF303030),
+                fontSize: 16,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class Ellipse783 extends StatelessWidget {
+  const Ellipse783({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 86,
+      height: 86,
+      decoration: const ShapeDecoration(
+        color: Color(0xFF999999),
+        shape: OvalBorder(),
+      ),
+      child: const Center(
+        child: Icon(
+          Icons.person,
+          size: 45,
+          color: Colors.white,
         ),
       ),
     );

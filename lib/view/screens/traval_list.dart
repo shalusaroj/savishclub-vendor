@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_draggable_gridview/constants/colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:savishclub_vendor/view/screens/TravalChat_screen.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/TravelBookingCard.dart';
 import '../../widgets/TravelBottomBar.dart';
 import '../../widgets/backbutton.dart';
 import 'dashbord.dart';
+import 'helper/hasInternetConnection.dart';
 
 class TravelListScreen extends StatefulWidget {
   @override
@@ -47,7 +50,24 @@ class _TravelListScreenState extends State<TravelListScreen> {
     super.dispose();
   }
 
-  Future<void> _fetchTravelBookings({int page = 1}) async {
+  Future<void> _fetchTravelBookings({int page = 1, bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close retry screen
+                _fetchTravelBookings(page: page); // Retry current page
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (page == 1) {
       setState(() {
         isLoading = true;
@@ -90,7 +110,6 @@ class _TravelListScreenState extends State<TravelListScreen> {
     try {
       final response = await http.get(url, headers: headers);
 
-      // ✅ Log the response body for debugging
       print("🔵 Response body: ${response.body}");
 
       if (response.statusCode == 200) {
@@ -123,6 +142,7 @@ class _TravelListScreenState extends State<TravelListScreen> {
         });
       }
     } catch (e) {
+      print("❌ Error fetching travel bookings: $e");
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text("Error fetching data")),
@@ -184,7 +204,7 @@ class _TravelListScreenState extends State<TravelListScreen> {
               Expanded(
                 child: Center(
                   child: isLoading
-                      ? const CircularProgressIndicator()
+                      ?  CircularProgressIndicator(color: Color(0xFFFEEB89),)
                       : error != null
                       ? Text("Error: $error", style: const TextStyle(color: Colors.red))
                       : bookings.isEmpty
@@ -217,7 +237,7 @@ class _TravelListScreenState extends State<TravelListScreen> {
                       if (index == bookings.length) {
                         return const Padding(
                           padding: EdgeInsets.all(16),
-                          child: Center(child: CircularProgressIndicator()),
+                          child: Center(child: CircularProgressIndicator(color: Color(0xFFFEEB89))),
                         );
                       }
                       return TravelBookingCard(

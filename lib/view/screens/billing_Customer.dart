@@ -1,18 +1,18 @@
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
-import 'package:savishclub_vendor/view/screens/my_orders.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/InputDecoration.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/PhoneInputField.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/sharedContainerDecoration.dart';
 import '../../widgets/state_city_selector.dart';
 import 'Billing_screen.dart';
+import 'helper/hasInternetConnection.dart';
 
 
 class BillingCustomerScreen extends StatefulWidget {
@@ -36,13 +36,11 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
   TextEditingController _emailController = TextEditingController();
   TextEditingController _dobController = TextEditingController();
 
-
-  String _selectedGender = "MALE"; // Default selection
-  bool _showGstinFields = false; // Controls visibility of additional fields
-  bool _isShippingSameAsBilling = false; // Tracks checkbox state
-  bool isLoading = false; // For state dropdown loader
+  String _selectedGender = "MALE";
+  bool _showGstinFields = false;
+  bool _isShippingSameAsBilling = false;
+  bool isLoading = false;
   List<Map<String, dynamic>> states = [];
-
 
   String? _selectedState; // To hold the selected state
   int? _selectedStateId; // To hold the state ID
@@ -56,83 +54,13 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
   DateTime? _selectedDate;
   final _formKey = GlobalKey<FormState>();
   bool isStatesLoading = false;
-
-
+  bool isCitiesLoading = false;
+  bool _isCustomerAdded = false;
+  Map<String, dynamic>? _currentCustomerData;
 
 
   FocusNode _focusNode = FocusNode();
 
-  Future<void> fetchStates() async {
-    const String url = 'https://www.savieshclub.com/restapi/vendor/getStates.php';
-
-    setState(() {
-      isLoading = true; // Start loading
-    });
-
-    try {
-      final response = await http.get(Uri.parse(url));
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        print("Raw Response: $data");
-
-        if (data != null) {
-          // ✅ Extract `states` safely
-          if (data['states'] is List) {
-            setState(() {
-              states = List<Map<String, dynamic>>.from(data['states']);
-            });
-          } else {
-            print("Error: 'states' key is missing or is not a list");
-            setState(() {
-              states = []; // Avoid crashes
-            });
-          }
-
-        } else {
-          print("Error: Response data is null");
-        }
-      } else {
-        print("Failed to load. Status Code: ${response.statusCode}");
-      }
-    } catch (e) {
-      print("Error: $e");
-    } finally {
-      setState(() {
-        isLoading = false; // Stop loading in all cases
-      });
-    }
-  }
-
-  Future<void> fetchCities(int stateId) async {
-    String url = 'https://www.savieshclub.com/restapi/vendor/getCities.php?state_id=$stateId';
-
-    setState(() {
-      isCityLoading = true;
-    });
-
-    try {
-      final response = await http.get(Uri.parse(url));
-      print("Raw Responsec: ${response.body}"); // ✅ Fix: Properly print response body
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-
-        setState(() {
-          cities = List<Map<String, dynamic>>.from(data['data']);
-          _selectedCity = null; // Reset city when state changes
-        });
-      } else {
-        print("Failed to load cities. Status Code: ${response.statusCode}");
-      }
-    } catch (e) {
-      print("Error: $e");
-    } finally {
-      setState(() {
-        isCityLoading = false;
-      });
-    }
-  }
 
   @override
   void dispose() {
@@ -140,8 +68,163 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
     super.dispose();
   }
 
+
+  Future<void> fetchStates() async {
+    // 🔌 Check internet connection
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                fetchStates();          // Retry fetching states
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() {
+      isStatesLoading = true;
+    });
+
+    const String url = 'https://www.savieshclub.com/restapi/vendor/getStates.php';
+
+    try {
+      final response = await http.get(
+        Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['states'] is List) {
+          setState(() {
+            states = List<Map<String, dynamic>>.from(data['states']);
+          });
+        }
+      }
+    } catch (e) {
+      print("❌ Error fetching states: $e");
+    } finally {
+      if (mounted) {
+        setState(() {
+          isStatesLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> fetchCities(int stateId) async {
+    // 🔌 Check internet connection
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                fetchCities(stateId);   // Retry with same stateId
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() {
+      isCitiesLoading = true;
+    });
+
+    String url = 'https://www.savieshclub.com/restapi/vendor/getCities.php?state_id=$stateId';
+
+    try {
+      final response = await http.get(
+        Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final List<Map<String, dynamic>> fetchedCities = List<Map<String, dynamic>>.from(data['data']);
+
+        setState(() {
+          cities = fetchedCities;
+
+          if (_selectedCityId != null) {
+            final city = fetchedCities.firstWhere(
+                  (c) => c['id'] == _selectedCityId,
+              orElse: () => {},
+            );
+            if (city.isNotEmpty) {
+              _selectedCity = city['city'];
+            }
+          }
+        });
+      }
+    } catch (e) {
+      print("❌ Error fetching cities: $e");
+    } finally {
+      if (mounted) {
+        setState(() {
+          isCitiesLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _setCustomerAddedStatusAndData(bool value, Map<String, dynamic>? customerData) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isCustomerAdded', value);
+    if (value && customerData != null) {
+      await prefs.setString('current_customer_data', json.encode(customerData));
+    } else {
+      await prefs.remove('current_customer_data');
+    }
+    setState(() {
+      _isCustomerAdded = value;
+      _currentCustomerData = customerData;
+      print('Customer status set to: $_isCustomerAdded');
+      print('Customer Data set to: $_currentCustomerData');
+    });
+  }
+
   Future<void> _fetchUserByPhone(String phoneNumber) async {
     if (_isFetching) return;
+
+    // 🔌 Check internet connection
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                _fetchUserByPhone(phoneNumber); // Retry with same phone
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     setState(() {
       _isFetching = true;
@@ -152,7 +235,15 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
     print('🔵 Calling API: $url');
 
     try {
-      final response = await http.get(Uri.parse(url));
+      final response = await http.get(
+        Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
 
       print('🟢 Response Status Code: ${response.statusCode}');
       print('🟢 Response Body: ${response.body}');
@@ -162,7 +253,9 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
           final Map<String, dynamic> data = jsonDecode(response.body);
           print('🟢 Parsed JSON Data: $data');
 
-          if (data.containsKey('status') && data['status'] == "success" && data.containsKey('data')) {
+          if (data.containsKey('status') &&
+              data['status'] == "success" &&
+              data.containsKey('data')) {
             final user = data['data'];
 
             setState(() {
@@ -180,8 +273,9 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
               _selectedCity = user['city'] ?? "";
 
               _selectedStateId = (states.firstWhere(
-                      (state) => state['name'] == _selectedState,
-                  orElse: () => {'id': 0})['id']) ?? 0;
+                    (state) => state['name'] == _selectedState,
+                orElse: () => {'id': 0},
+              )['id']) ?? 0;
 
               if (_selectedStateId != null) {
                 fetchCities(_selectedStateId!);
@@ -201,19 +295,62 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
     } catch (e) {
       print('❌ Network Error: $e');
     } finally {
-      setState(() {
-        _isFetching = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isFetching = false;
+        });
+      }
     }
   }
 
   Future<void> _addCustomer() async {
     // ✅ Validate form before submission
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                _addCustomer(); // Retry with same phone
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+
     if (!(_formKey.currentState?.validate() ?? false)) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar(); // hide any previous one
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill all required field valid.')),
+        const SnackBar(
+          content: Text('Please fill all required fields correctly.'),
+          duration: Duration(seconds: 2),
+        ),
       );
-      return; // 🔴 Stop if form is invalid
+      return;
+    }
+
+    // 🔌 Check internet connection
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                _addCustomer();         // Retry form submission
+              },
+            ),
+          ),
+        );
+      }
+      return;
     }
 
     setState(() {
@@ -251,9 +388,31 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
       final Map<String, dynamic> responseData = jsonDecode(response.body);
 
       if (response.statusCode == 200 && responseData["status"] == "success") {
-        Navigator.push(
+        // Prepare the customer data to be returned/saved
+        Map<String, dynamic> customerToSave = {
+          'customer_id': responseData['customer_id'] ?? requestData['phone'],
+          'name': requestData['name'],
+          'email': requestData['email'],
+          'phone': requestData['phone'],
+          'address': requestData['address'],
+          'city': requestData['city'],
+          'state': requestData['state'],
+          'gst': requestData['gst'],
+        };
+
+        _setCustomerAddedStatusAndData(true, customerToSave);
+
+        // ✅ Show dialog and navigate only after OK
+        _showDialog(
           context,
-          MaterialPageRoute(builder: (context) => BillingScreen()),
+          title: "Customer Added",
+          content: "Customer has been added successfully!",
+          onOkay: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => BillingScreen()),
+            );
+          },
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -272,11 +431,100 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
         ),
       );
     } finally {
-      setState(() {
-        isSubmitting = false; // Hide loading indicator
-      });
+      if (mounted) {
+        setState(() {
+          isSubmitting = false; // Hide loading indicator
+        });
+      }
     }
   }
+
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
 
   void _selectDate(BuildContext context) async {
     final DateTime? picked = await showDatePicker(
@@ -288,10 +536,10 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: ColorScheme.dark(
-              primary: Colors.orange,     // header background color
+              primary: AppColors.yellowHead,     // header background color
               onPrimary: Colors.black,    // header text color
               surface: Colors.black,      // background color
-              onSurface: Colors.orange,   // text color for dates
+              onSurface:AppColors.yellowHead,   // text color for dates
             ),
             dialogBackgroundColor: Colors.black,
           ),
@@ -306,82 +554,6 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
       });
     }
   }
-
-  Future<void> _createOrder({
-    required String paymentMode,
-    required String couponCode,
-  }) async {
-    final String url = 'https://www.savieshclub.com/restapi/vendor/createOrder.php';
-
-    // Prepare order data. Adjust values as needed.
-    Map<String, dynamic> orderData = {
-      "phone": _phoneController.text,
-      "vendor_id": "127", // Replace with actual vendor id if available
-      "amount": 100.50, // Replace with actual amount if available
-      "address": _address1Controller.text,
-      "city": _selectedCity ?? "",
-      "state": _selectedState ?? "",
-      "country": "USA", // Replace or retrieve from form if needed
-      "pincode": _pincodeController.text,
-      "people": 2, // Hardcoded for now
-      "d_date": _dobController.text, // Using DOB as delivery date (adjust as needed)
-      "d_time": "18:30", // Hardcoded delivery time
-      "subscription": "monthly", // Hardcoded subscription
-      "location": "Downtown", // Hardcoded location
-      "payment_status": "completed", // Hardcoded payment status
-      "payment_method": "credit_card", // Hardcoded payment method
-      "payment_mode": paymentMode.toLowerCase(),
-      "reference_id": "REF123456", // Hardcoded reference id
-      "products": [
-        {
-          "product_id": "P001",
-          "product_name": "Product 1",
-          "product_image": "https://example.com/product1.jpg",
-          "quantity": 2
-        },
-        {
-          "product_id": "P002",
-          "product_name": "Product 2",
-          "product_image": "https://example.com/product2.jpg",
-          "quantity": 1
-        }
-      ]
-    };
-
-    try {
-      print("🔵 Sending Order Data: $orderData");
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode(orderData),
-      );
-      print("🟢 Order Response Status: ${response.statusCode}");
-      print("🟢 Order Response Body: ${response.body}");
-
-      final Map<String, dynamic> responseData = jsonDecode(response.body);
-      if (response.statusCode == 200 && responseData["status"] == "success") {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Order created successfully!"), backgroundColor: Colors.green),
-        );
-        // Navigate to OrderScreen after successful order creation
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => MyOrder()),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Failed to create order: ${responseData['message']}"), backgroundColor: Colors.red),
-        );
-      }
-    } catch (e) {
-      print("❌ Error creating order: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Something went wrong while creating order!"), backgroundColor: Colors.red),
-      );
-    }
-  }
-
-
 
   Widget _buildDarkGenderOption(String gender) {
     final bool isSelected = _selectedGender == gender;
@@ -433,7 +605,7 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
       child: Scaffold(
         backgroundColor: Colors.black,
         body: isLoading
-            ? Center(child: CircularProgressIndicator())
+            ? Center(child: CircularProgressIndicator(color: AppColors.yellowHead,))
        : SingleChildScrollView(
           child: Padding(
             padding: const EdgeInsets.all(16.0),
@@ -506,32 +678,47 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                   ),
 
                   SizedBox(height: 16),
-                  RichText(
-                    text: const TextSpan(
-                      text: 'Phone Number',
-                      style: TextStyle(
-                        color: Color(0xFF999999),
-                        fontSize: 14,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w500,
-                      ),
-                      children: [
-                        TextSpan(
-                          text: ' *',
-                          style: TextStyle(
-                            color: Colors.red,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 4), // Optional spacing between label and field
+
                   PhoneInputField(
                     controller: _phoneController,
                     onChanged: _fetchUserByPhone,
-                    decoration: customInputDecoration("", isRequired: false, useRichLabel: false), // no label inside
+                    decoration: InputDecoration(
+                      label: RichText(
+                        text: const TextSpan(
+                          text: 'Phone Number',
+                          style: TextStyle(
+                            color: Color(0xFF999999),
+                            fontSize: 14,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: ' *',
+                              style: TextStyle(
+                                color: Colors.red,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                      floatingLabelBehavior: FloatingLabelBehavior.auto,
+                    ),
                     validator: (value) {
                       if (value == null || value.isEmpty) {
                         return 'Phone number is required';
@@ -633,7 +820,7 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                     SizedBox(height: 12),
 
                     Container(
-                      decoration: sharedContainerDecoration(), // Your gradient decoration
+                      decoration: sharedContainerDecoration(),
                       child: TextFormField(
                         controller: _emailController,
                         validator: (value) {
@@ -670,7 +857,11 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -690,7 +881,7 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
 
                     SizedBox(height: 12),
                     Container(
-                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
+                      decoration: sharedContainerDecoration(),
                       child: TextFormField(
                         controller: _AphoneController,
                         keyboardType: TextInputType.phone,
@@ -698,29 +889,23 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                         decoration: InputDecoration(
                           label: RichText(
                             text: const TextSpan(
-                              text: 'ALTERNATIVE Mobile Number',
+                              text: 'Alternate Mobile Number',
                               style: TextStyle(
                                 color: Color(0xFF999999),
                                 fontSize: 14,
                                 fontFamily: 'Urbanist',
                                 fontWeight: FontWeight.w500,
                               ),
-                              children: [
-                                TextSpan(
-                                  text: ' *',
-                                  style: TextStyle(
-                                    color: Colors.red,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
                             ),
                           ),
                           counterText: "",
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -748,16 +933,18 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                     SizedBox(height: 12),
 
                     Container(
-                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
-                      child: TextField(
+                      decoration: sharedContainerDecoration(),
+                      child: TextFormField(
                         controller: _dobController,
+                        readOnly: true,
+                        onTap: () => _selectDate(context),
+                        validator: (v) => v == null || v.trim().isEmpty ? 'Date Of Birth is required' : null,
                         style: const TextStyle(
                           color: Color(0xFF999999),
                           fontSize: 14,
                           fontFamily: 'Urbanist',
                           fontWeight: FontWeight.w500,
                         ),
-                        readOnly: true,
                         decoration: InputDecoration(
                           label: RichText(
                             text: const TextSpan(
@@ -780,13 +967,14 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                               ],
                             ),
                           ),
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.calendar_today, color: Color(0xFF999999)),
-                            onPressed: () => _selectDate(context),
-                          ),
+                          suffixIcon: const Icon(Icons.calendar_today, color: Color(0xFF999999)),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -800,44 +988,30 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
 
                     SizedBox(height: 12),
 
-
                     Container(
-                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
+                      decoration: sharedContainerDecoration(),
                       child: TextFormField(
                         controller: _gstinController,
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'GSTIN is required';
-                          }
-                          // Optional: Add GSTIN format validation here
-                          return null;
-                        },
                         decoration: InputDecoration(
                           label: RichText(
                             text: const TextSpan(
-                              text: 'GSTIN',
+                              text: 'GST NO',
                               style: TextStyle(
                                 color: Color(0xFF999999),
                                 fontSize: 14,
                                 fontFamily: 'Urbanist',
                                 fontWeight: FontWeight.w500,
                               ),
-                              children: [
-                                TextSpan(
-                                  text: ' *',
-                                  style: TextStyle(
-                                    color: Colors.red,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
                             ),
                           ),
                           counterText: "",
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -847,7 +1021,7 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                           floatingLabelBehavior: FloatingLabelBehavior.auto,
                         ),
                         style: const TextStyle(
-                          color: Color(0xFF999999), // light-grey
+                          color: Color(0xFF999999),
                           fontSize: 14,
                           fontFamily: 'Urbanist',
                           fontWeight: FontWeight.w500,
@@ -856,9 +1030,10 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                     ),
                     SizedBox(height: 12),
                     Container(
-                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
-                      child: TextField(
+                      decoration: sharedContainerDecoration(),
+                      child: TextFormField(
                         controller: _address1Controller,
+                        validator: (v) => v == null || v.trim().isEmpty ? 'Flat / Building is required' : null,
                         decoration: InputDecoration(
                           label: RichText(
                             text: const TextSpan(
@@ -884,7 +1059,11 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                           counterText: "",
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -894,7 +1073,7 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                           floatingLabelBehavior: FloatingLabelBehavior.auto,
                         ),
                         style: const TextStyle(
-                          color: Color(0xFF999999), // light-grey
+                          color: Color(0xFF999999),
                           fontSize: 14,
                           fontFamily: 'Urbanist',
                           fontWeight: FontWeight.w500,
@@ -903,9 +1082,10 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                     ),
                     SizedBox(height: 12),
                     Container(
-                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
-                      child: TextField(
+                      decoration: sharedContainerDecoration(),
+                      child: TextFormField(
                         controller: _address2Controller,
+                        validator: (v) => v == null || v.trim().isEmpty ? 'Area / Locality is required' : null,
                         decoration: InputDecoration(
                           label: RichText(
                             text: const TextSpan(
@@ -931,7 +1111,11 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                           counterText: "",
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -941,7 +1125,7 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                           floatingLabelBehavior: FloatingLabelBehavior.auto,
                         ),
                         style: const TextStyle(
-                          color: Color(0xFF999999), // light-grey
+                          color: Color(0xFF999999),
                           fontSize: 14,
                           fontFamily: 'Urbanist',
                           fontWeight: FontWeight.w500,
@@ -950,7 +1134,7 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                     ),
                     SizedBox(height: 12),
                     Container(
-                      decoration: sharedContainerDecoration(), // Apply gradient decoration here
+                      decoration: sharedContainerDecoration(),
                       child: TextFormField(
                         controller: _pincodeController,
                         keyboardType: TextInputType.number,
@@ -958,6 +1142,11 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(6),
                         ],
+                        validator: (value) {
+                          if (value == null || value.isEmpty) return 'Pincode is required';
+                          if (!RegExp(r'^[0-9]{6}$').hasMatch(value)) return 'Enter a valid 6-digit pincode';
+                          return null;
+                        },
                         decoration: InputDecoration(
                           label: RichText(
                             text: const TextSpan(
@@ -983,7 +1172,11 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                           counterText: "",
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Color(0x5BD4AD55), width: 1.2),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -992,11 +1185,6 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                           floatingLabelBehavior: FloatingLabelBehavior.auto,
                         ),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) return 'Pincode is required';
-                          if (!RegExp(r'^[0-9]{6}$').hasMatch(value)) return 'Enter a valid 6-digit pincode';
-                          return null;
-                        },
                         style: const TextStyle(
                           color: Color(0xFF999999),
                           fontSize: 14,
@@ -1014,12 +1202,14 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                       selectedCity: _selectedCity,
                       selectedCityId: _selectedCityId,
                       isStatesLoading: isStatesLoading,
-                      isCitiesLoading: isCityLoading,
+                      isCitiesLoading: isCitiesLoading,
                       onStateChanged: (int? newStateId, String? newStateName) {
                         setState(() {
                           _selectedStateId = newStateId;
                           _selectedState = newStateName;
                           if (newStateId != null) fetchCities(newStateId);
+                          _selectedCityId = null; // Clear city if state changes
+                          _selectedCity = null;
                         });
                       },
                       onCityChanged: (int? newCityId, String? newCityName) {
@@ -1033,24 +1223,24 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
 
                     SizedBox(height: 12),
 
-                    CheckboxListTile(
-                      title: Text(
-                        "Shipping address same as billing address?",
-                        style:TextStyle(
-                          color: const Color(0xFF999999),
-                          fontSize: 14,
-                          fontFamily: 'Urbanist',
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      value: _isShippingSameAsBilling,
-                      onChanged: (bool? value) {
-                        setState(() {
-                          _isShippingSameAsBilling = value ?? true;
-                        });
-                      },
-                      controlAffinity: ListTileControlAffinity.leading,
-                    ),
+                    // CheckboxListTile(
+                    //   title: Text(
+                    //     "Shipping address same as billing address?",
+                    //     style:TextStyle(
+                    //       color: const Color(0xFF999999),
+                    //       fontSize: 14,
+                    //       fontFamily: 'Urbanist',
+                    //       fontWeight: FontWeight.w500,
+                    //     ),
+                    //   ),
+                    //   value: _isShippingSameAsBilling,
+                    //   onChanged: (bool? value) {
+                    //     setState(() {
+                    //       _isShippingSameAsBilling = value ?? true;
+                    //     });
+                    //   },
+                    //   controlAffinity: ListTileControlAffinity.leading,
+                    // ),
                   ],
                 ],
               ),
@@ -1058,36 +1248,17 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
           ),
         ),
 
-        bottomNavigationBar: Container(
-          decoration: ShapeDecoration(
-            gradient: LinearGradient(
-              begin: const Alignment(0.50, -1.64),
-              end: const Alignment(0.50, 1.00),
-              colors: [
-                AppColors.charcoal,
-                AppColors.charcoalDark,
-              ],
-            ),
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(12),
-                topRight: Radius.circular(12),
-              ),
-            ),
-            shadows: const [
-              BoxShadow(
-                color: Color(0x3F000000),
-                blurRadius: 4,
-                offset: Offset(0, -2),
-                spreadRadius: 0,
-              )
-            ],
+        bottomNavigationBar: Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            bottom: MediaQuery.of(context).viewInsets.bottom > 0
+                ? MediaQuery.of(context).viewInsets.bottom + 16
+                : 32,
           ),
-          padding: const EdgeInsets.all(16.0),
           child: isSubmitting
-              ? Center(child: CircularProgressIndicator())
-              :
-          Container(
+              ?  Center(child: CircularProgressIndicator(color: AppColors.yellowHead,))
+              : Container(
             width: double.infinity,
             height: 50,
             decoration: BoxDecoration(
@@ -1117,7 +1288,7 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
                   : const Text(
                 "Add Customer",
                 style: TextStyle(
-                  color: const Color(0xFF545454),
+                  color: Color(0xFF545454),
                   fontSize: 16,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w600,
@@ -1125,10 +1296,8 @@ class _BillingCustomerScreenState extends State<BillingCustomerScreen> {
               ),
             ),
           ),
-
         ),
       ),
     );
-
   }
 }

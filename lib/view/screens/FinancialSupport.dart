@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_draggable_gridview/constants/colors.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/CustomDropdown.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import 'financial_list.dart';
+import 'helper/hasInternetConnection.dart';
 
 class ThemedInputContainer extends StatelessWidget {
   final Widget child;
@@ -121,6 +124,23 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
   }
 
   Future<void> _submitForm() async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                _submitForm();           // Retry form submission
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -182,7 +202,6 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
               );
             },
           );
-
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("❌ Error: ${response.body}")));
@@ -191,7 +210,9 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
       setState(() {
         _isSubmitting = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("🚨 Network Error. Please try again.")));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("🚨 Network Error. Please try again.")),
+      );
     }
   }
 
@@ -382,7 +403,7 @@ class _FinancialsupportFormState extends State<FinancialsupportForm> {
                     ),
                     alignment: Alignment.center,
                     child: _isSubmitting
-                        ? const CircularProgressIndicator(color: Colors.white)
+                        ?  CircularProgressIndicator(color: Color(0xFFFEEB89))
                         : const Text(
                       "Submit query",
                       textAlign: TextAlign.center,

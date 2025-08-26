@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:savishclub_vendor/widgets/coloors.dart';
 
 class DateRangeDropdownMenu extends StatefulWidget {
   final Function(String) onDateRangeChanged;
@@ -114,9 +115,9 @@ class _DateRangeDropdownMenuState extends State<DateRangeDropdownMenu> {
           height: 45,
           padding: const EdgeInsets.symmetric(horizontal: 19),
           decoration: BoxDecoration(
-            color: const Color(0xFF303030),
+            color:  Color(0xFF303030),
             borderRadius: BorderRadius.circular(35),
-            border: Border.all(color: const Color(0x5B999999)),
+            border: Border.all(color: AppColors.yellowHead,width: 0.7),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

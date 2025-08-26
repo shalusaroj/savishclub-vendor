@@ -8,7 +8,7 @@ class BottomBarPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bumpY = size.height * 0.47;
+    final bumpY = size.height * 0.47 -20;
     final bumpWidth = bumpRadius * 1.5;
     final startX = bumpCenterX - bumpWidth / 1.6;
     final endX = bumpCenterX + bumpWidth / 1.6;
@@ -34,7 +34,7 @@ class BottomBarPainter extends CustomPainter {
 
     final borderPaint = Paint()
       ..color = const Color(0xFFB27B2B)
-      ..strokeWidth = 1
+      ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
 
     final topBorderPath = Path()

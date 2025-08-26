@@ -41,14 +41,14 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
 
 class BarcodeInputWithScanner extends StatelessWidget {
   final TextEditingController controller;
-  final String hintText;
+  final String labelText;
   final double height;
   final ValueChanged<String>? onChanged;
 
   const BarcodeInputWithScanner({
     Key? key,
     required this.controller,
-    this.hintText = 'Barcode',
+    this.labelText = 'Product Barcode',
     this.height = 55,
     this.onChanged,
   }) : super(key: key);
@@ -79,18 +79,37 @@ class BarcodeInputWithScanner extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
-              onChanged: onChanged, // 🔁 Connect input changes here
-              style: const TextStyle(color: AppColors.greyLight),
+              onChanged: onChanged,
+              style: const TextStyle(
+                color: AppColors.greyLight,
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
               decoration: InputDecoration(
-                hintText: hintText,
-                hintStyle: TextStyle(
-                  color: Colors.grey[700],
+                labelText: labelText,
+                labelStyle: TextStyle(
+                  color: Colors.grey[500],
                   fontSize: 14,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
                 ),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                floatingLabelBehavior: FloatingLabelBehavior.auto,
+                isCollapsed: false,
+                border: OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.transparent),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.transparent),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.transparent),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                counterText: "",
               ),
             ),
           ),
@@ -109,7 +128,7 @@ class BarcodeInputWithScanner extends StatelessWidget {
                 if (scannedBarcode != null) {
                   controller.text = scannedBarcode;
                   if (onChanged != null) {
-                    onChanged!(scannedBarcode); // 🔁 Trigger onChanged when scanned
+                    onChanged!(scannedBarcode);
                   }
                 }
               } else if (status.isDenied) {
@@ -128,3 +147,4 @@ class BarcodeInputWithScanner extends StatelessWidget {
     );
   }
 }
+

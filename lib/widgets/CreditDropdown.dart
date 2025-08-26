@@ -20,7 +20,7 @@ class _CreditDropdownState extends State<CreditDropdown> {
   Widget build(BuildContext context) {
     return SizedBox(
       width: 150,
-      height: 31,
+      height: 40,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: ShapeDecoration(
@@ -39,9 +39,9 @@ class _CreditDropdownState extends State<CreditDropdown> {
           child: DropdownButton<String>(
             value: selectedPayment,
             dropdownColor: Colors.black,
-            iconEnabledColor: const Color(0xFF303030),
-            style: const TextStyle(
-              color: Colors.white,
+            iconEnabledColor: Colors.grey[700], // ✅ Updated icon color
+            style: TextStyle(
+              color: Colors.grey[700],
               fontSize: 16,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w600,
@@ -58,12 +58,12 @@ class _CreditDropdownState extends State<CreditDropdown> {
                 setState(() {
                   selectedPayment = value;
                 });
-                // Call the callback to inform the parent
                 widget.onPaymentSelected(value);
               }
             },
           ),
         ),
+
       ),
     );
   }

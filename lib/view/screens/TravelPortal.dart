@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_draggable_gridview/constants/colors.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
+import 'helper/hasInternetConnection.dart';
 import 'traval_list.dart';
 
 class TravelPortalScreen extends StatefulWidget {
@@ -196,7 +199,7 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
                               height: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Color(0xFF545454),
+                                color: Color(0xFFFEEB89),
                               ),
                             )
                                 : Text(
@@ -262,7 +265,24 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
     super.dispose();
   }
 
-  Future<void> _submitForm() async {
+  Future<void> _submitForm({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close error screen
+                _submitForm();           // Retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -289,27 +309,35 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
       "description": "Need a hotel near $address",
     };
 
-    final response = await http.post(
-      url,
-      headers: {"Content-Type": "application/json"},
-      body: jsonEncode(requestBody),
-    );
-
-    if (response.statusCode == 200) {
-      _showDialog(
-        context,
-        title: 'Success',
-        content: 'Booking request submitted successfully!',
-        onOkay: () {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => TravelListScreen()),
-          );
-        },
+    try {
+      final response = await http.post(
+        url,
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode(requestBody),
       );
 
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Failed to submit booking request")));
+      if (response.statusCode == 200) {
+        _showDialog(
+          context,
+          title: 'Success',
+          content: 'Booking request submitted successfully!',
+          onOkay: () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (context) => TravelListScreen()),
+            );
+          },
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Failed to submit booking request")),
+        );
+      }
+    } catch (e) {
+      print("❌ Error during submission: $e");
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("An error occurred. Please try again.")),
+      );
     }
   }
 
@@ -555,7 +583,10 @@ class _TravelPortalScreenState extends State<TravelPortalScreen> {
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: ElevatedButton(
-                        onPressed: _submitForm,
+                        onPressed: () {
+                          FocusScope.of(context).unfocus(); // Dismiss keyboard
+                          _submitForm(); // Will internally handle internet check and retry
+                        },
                         style: ElevatedButton.styleFrom(
                           elevation: 0,
                           backgroundColor: Colors.transparent,

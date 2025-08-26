@@ -1,13 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/Billing_screen.dart';
 import 'package:savishclub_vendor/view/screens/billing_Customer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/SearchFieldWidget.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/empty_state_widget.dart';
+import 'package:collection/collection.dart';
+
+import 'helper/hasInternetConnection.dart'; // Make sure you have 'collection: ^1.18.0' in your pubspec.yaml
+
 
 
 class BillingSoftwareScreen extends StatefulWidget {
@@ -26,7 +32,7 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
   List<Map<String, dynamic>> items = [];
   String activeButton = "";
   Timer? _debounce;
-  int itemCount = 3; // Default number of items
+  int itemCount = 3;
   TextEditingController searchController = TextEditingController();
   List<Map<String, dynamic>> _products = [];
   List<Map<String, dynamic>> _services = [];
@@ -34,6 +40,8 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
   List<Map<String, dynamic>> _filteredServices = [];
   bool _isLoading = false;
   bool _isCustomerAdded = false;
+  bool _isButtonDisabled = false; // Add this in your state class
+
 
   @override
   void initState() {
@@ -67,6 +75,25 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
   }
 
   Future<void> fetchSearchResults(String query) async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);  // Close NoInternetScreen
+                fetchSearchResults(query); // Retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+
     print('📡 fetchSearchResults called with query: "$query"');
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -75,8 +102,7 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
     print('🟡 Retrieved Vendor ID: $vendorId');
 
     if (vendorId == null || vendorId.isEmpty) {
-      // Use the BuildContext associated with the StatefulWidget
-      if (mounted) { // Check if the widget is still mounted before showing SnackBar
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Vendor ID not found. Please log in again.')),
         );
@@ -97,9 +123,7 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
 
       final response = await http.get(
         url,
-        // It's good practice to send 'Accept: application/json' if the API expects it.
-        // 'Content-Type' is usually for POST/PUT requests with a body.
-        headers: {'Cache-Control': 'no-cache'}, // Added no-cache as per previous curl
+        headers: {'Cache-Control': 'no-cache'},
       );
 
       print("🟢 API Response Code: ${response.statusCode}");
@@ -108,13 +132,11 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
         final data = json.decode(response.body);
         print('🟢 API Response Body: ${jsonEncode(data)}');
 
-        // Check if the widget is still mounted before calling setState
         if (mounted) {
           setState(() {
-            // --- Product Mapping (with attributes) ---
+            // --- Product Mapping (with updated attributes) ---
             _filteredProducts = (data['data']['products'] as List?)
                 ?.map((productItem) {
-              // Create a map for the main product details
               Map<String, dynamic> productMap = {
                 'product': productItem['product'],
                 'rprice': productItem['rprice'],
@@ -123,9 +145,9 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
                 'image': productItem['product_image'] != null && productItem['product_image'].isNotEmpty
                     ? productItem['product_image']
                     : productItem['image'],
+                'stock': productItem['stock'],
               };
 
-              // Add attributes if they exist and are a List
               if (productItem['attributes'] != null && productItem['attributes'] is List) {
                 productMap['attributes'] = (productItem['attributes'] as List)
                     .map((attr) => {
@@ -137,34 +159,33 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
                   'dprice': attr['dprice'],
                   'additional_price': attr['additional_price'],
                   'stock': attr['stock'],
+                  'quantity': attr['quantity'], // ✅ added
+                  'unit': attr['unit'],         // ✅ added
                   'sku': attr['sku'],
                   'image': attr['image'],
                   'is_default': attr['is_default'],
                 })
                     .toList();
               } else {
-                productMap['attributes'] = []; // Ensure it's always a list
+                productMap['attributes'] = [];
               }
 
               return productMap;
-            })
-                .toList() ??
-                [];
+            }).toList() ?? [];
 
-            // --- Service Mapping (with attributes) ---
+            // --- Service Mapping (with updated attributes) ---
             _filteredServices = (data['data']['services'] as List?)
                 ?.map((serviceItem) {
-              // Create a map for the main service details
               Map<String, dynamic> serviceMap = {
                 'servicename': serviceItem['servicename'],
                 'r_price': serviceItem['r_price'],
                 'd_price': serviceItem['d_price'],
                 'id': serviceItem['id'],
                 'image': serviceItem['service_image'],
-                'media': serviceItem['media'] ?? [], // Assuming media is already an array/list
+                'media': serviceItem['media'] ?? [],
+                'quantity': serviceItem['quantity'],
               };
 
-              // Add attributes if they exist and are a List
               if (serviceItem['attributes'] != null && serviceItem['attributes'] is List) {
                 serviceMap['attributes'] = (serviceItem['attributes'] as List)
                     .map((attr) => {
@@ -174,18 +195,19 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
                   'attribute_value': attr['attribute_value'],
                   'price': attr['price'],
                   'unit': attr['unit'],
+                  'quantity': attr['quantity'], // ✅ added
+                  'stock': attr['stock'],       // ✅ added
                   'attribute_description': attr['attribute_description'],
                   'attribute_image': attr['attribute_image'],
                   'sort_order': attr['sort_order'],
                 })
                     .toList();
               } else {
-                serviceMap['attributes'] = []; // Ensure it's always a list
+                serviceMap['attributes'] = [];
               }
+
               return serviceMap;
-            })
-                .toList() ??
-                [];
+            }).toList() ?? [];
 
             _isLoading = false;
 
@@ -217,7 +239,6 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
     print('🛒 Cart items cleared from SharedPreferences.');
   }
 
-  // --- Helper to set customer status in SharedPreferences ---
   Future<void> _setCustomerAddedStatus(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isCustomerAdded', value);
@@ -227,7 +248,6 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
     });
   }
 
-  // --- NEW: Helper to clear ALL relevant state for a new bill/cancel ---
   Future<void> _clearAllBillingState() async {
     await _setCustomerAddedStatus(false); // Reset customer status
     await _clearCartItemsFromPrefs();      // Clear cart from prefs
@@ -240,26 +260,33 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
 
   Future<void> _saveCartItems() async {
     final prefs = await SharedPreferences.getInstance();
+    print('saveItemtoCartTriggered');
 
-    // Convert items to a JSON-serializable format.
-    // TextEditingController cannot be directly saved, so we exclude/re-create them.
-    final List<Map<String, dynamic>> serializableItems = items.map((item) {
-      return {
-        'id': item['id'],
-        'title': item['title'],
-        'type': item['type'],
-        'basePrice': item['basePrice'],
-        'selectedAttribute': item['selectedAttribute'],
-        'effectivePrice': item['effectivePrice'],
-        'image': item['image'],
-        'quantity': item['quantity'],
-        // Do NOT include 'amountController' or 'nameController' directly
-        // as they are not JSON-serializable.
-      };
-    }).toList();
+    try {
+      final List<Map<String, dynamic>> serializableItems = items.map((item) {
+        final selectedAttr = item['selectedAttributes'] ?? <String, dynamic>{}; // ✅ Prevent null
+        print("🔍 Saving item: ID=${item['id']}, Title=${item['title']}");
+        print("   ➤ selectedAttributes: $selectedAttr");
 
-    await prefs.setString('cart_items', json.encode(serializableItems));
-    print('🛒 Cart items saved to SharedPreferences.');
+        return {
+          'id': item['id'],
+          'title': item['title'],
+          'type': item['type'],
+          'basePrice': item['basePrice'],
+          'selectedAttributes': selectedAttr, // ✅ Always present
+          'effectivePrice': item['effectivePrice'],
+          'image': item['image'],
+          'quantity': item['quantity'],
+        };
+      }).toList();
+
+      final String jsonString = json.encode(serializableItems);
+      await prefs.setString('cart_items', jsonString);
+      print('✅ 🛒 Cart items saved to SharedPreferences.\n$jsonString');
+    } catch (e, stack) {
+      print('❌ Failed to save cart items: $e');
+      print('📄 Stack trace: $stack');
+    }
   }
 
   Future<void> _loadCartItems() async {
@@ -271,25 +298,29 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
         final List<dynamic> decodedList = json.decode(cartJson);
         setState(() {
           items = decodedList.map((item) {
-            // Re-create TextEditingController when loading
+            final selectedAttr = item['selectedAttributes']; // ✅ Corrected here
+            print("📥 Loading item ID=${item['id']}, selectedAttributes=$selectedAttr");
+
             return {
               'id': item['id'],
               'title': item['title'],
               'type': item['type'],
               'basePrice': item['basePrice'],
-              'selectedAttribute': item['selectedAttribute'],
+              'selectedAttributes': selectedAttr, // ✅ Fixed here too
               'effectivePrice': item['effectivePrice'],
               'image': item['image'],
               'quantity': item['quantity'],
-              'amountController': TextEditingController(text: item['effectivePrice']?.toStringAsFixed(2) ?? ''),
+              'amountController': TextEditingController(
+                text: (item['effectivePrice'] * item['quantity']).toStringAsFixed(2),
+              ),
               'nameController': TextEditingController(text: item['title'] ?? ''),
+              'quantityController': TextEditingController(text: item['quantity'].toString()),
             };
           }).toList();
           print('🛒 Cart items loaded from SharedPreferences: ${items.length} items.');
         });
       } catch (e) {
         print('❌ Error decoding cart items from SharedPreferences: $e');
-        // Optionally clear corrupted data
         await prefs.remove('cart_items');
       }
     } else {
@@ -297,86 +328,247 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
     }
   }
 
-  // --- Function to add item to cart (re-used from previous conversation) ---
   void _addItemToCart({
     required String itemId,
     required String title,
     required String itemType,
     required double baseDiscountPrice,
     required String imageUrl,
-    Map<String, dynamic>? selectedAttribute,
+    Map<String, dynamic>? selectedAttributes,
   }) {
     double effectivePrice = baseDiscountPrice;
     String itemDisplayTitle = title;
+    print('addItemtoCartTriggered');
 
-    if (selectedAttribute != null) {
-      if (itemType == 'product') {
-        // --- FIX START HERE for product dprice ---
-        var dprice = selectedAttribute['dprice'];
-        if (dprice is num) {
-          effectivePrice = dprice.toDouble();
-        } else if (dprice is String) {
-          effectivePrice = double.tryParse(dprice) ?? baseDiscountPrice;
-        } else {
-          effectivePrice = baseDiscountPrice; // Fallback for unexpected types
+    // Deep copy of selectedAttributes (optional but safer)
+    Map<String, dynamic> attributesCopy = selectedAttributes != null
+        ? json.decode(json.encode(selectedAttributes))
+        : {};
+
+    // Calculate effective price and build display title
+    if (attributesCopy.isNotEmpty) {
+      List<String> attributeDetails = [];
+
+      attributesCopy.forEach((attrKey, attrData) {
+        String attrValue = attrData['attribute_value']?.toString() ?? 'N/A';
+        attributeDetails.add('$attrKey: $attrValue');
+
+        double attrExtraPrice = 0.0;
+        if (itemType == 'product') {
+          var dprice = attrData['dprice'];
+          attrExtraPrice = (dprice is num)
+              ? dprice.toDouble()
+              : double.tryParse(dprice.toString()) ?? 0.0;
+        } else if (itemType == 'service') {
+          var price = attrData['price'];
+          attrExtraPrice = (price is num)
+              ? price.toDouble()
+              : double.tryParse(price.toString()) ?? 0.0;
         }
-        // --- FIX END HERE ---
 
-        itemDisplayTitle = '$title (${selectedAttribute['attribute_key']}: ${selectedAttribute['attribute_value']})';
-      } else if (itemType == 'service') {
-        // --- FIX START HERE for service price ---
-        var price = selectedAttribute['price'];
-        if (price is num) {
-          effectivePrice = price.toDouble();
-        } else if (price is String) {
-          effectivePrice = double.tryParse(price) ?? baseDiscountPrice;
-        } else {
-          effectivePrice = baseDiscountPrice; // Fallback for unexpected types
-        }
-        // --- FIX END HERE ---
+        effectivePrice += attrExtraPrice;
+      });
 
-        itemDisplayTitle = '$title (${selectedAttribute['attribute_name']}: ${selectedAttribute['attribute_value']})';
-      }
+      itemDisplayTitle = '$title (${attributeDetails.join(', ')})';
     }
 
     setState(() {
-      items.add({
-        'id': itemId,
-        'title': itemDisplayTitle,
-        'type': itemType,
-        'basePrice': baseDiscountPrice,
-        'selectedAttribute': selectedAttribute,
-        'effectivePrice': effectivePrice, // This will now always be a valid double
-        'image': imageUrl,
-        'quantity': 1,
-        'amountController': TextEditingController(text: effectivePrice.toStringAsFixed(2)),
-        'nameController': TextEditingController(text: itemDisplayTitle),
+      int existingIndex = items.indexWhere((item) {
+        bool idMatches = item['id'] == itemId;
+        bool attributesMatch = const DeepCollectionEquality().equals(
+          item['selectedAttributes'],
+          attributesCopy,
+        );
+        return idMatches && attributesMatch;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$itemDisplayTitle added to cart!', style: const TextStyle(color: AppColors.yellowHead)),
-          backgroundColor: Colors.black,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-      print('🛒 Current Cart Items: ${items}');
+      if (existingIndex != -1) {
+        // ✅ Item exists: increase quantity
+        items[existingIndex]['quantity'] += 1;
+
+        double newTotal = items[existingIndex]['quantity'] *
+            items[existingIndex]['effectivePrice'];
+
+        items[existingIndex]['amountController'].text =
+            newTotal.toStringAsFixed(2);
+
+        final controller = items[existingIndex]['quantityController'] as TextEditingController?;
+        if (controller != null) {
+          controller.text = items[existingIndex]['quantity'].toString();
+        }
+      } else {
+        // ➕ Add new item
+        final quantityController = TextEditingController(text: '1');
+        final amountController = TextEditingController(text: effectivePrice.toStringAsFixed(2));
+        final nameController = TextEditingController(text: itemDisplayTitle);
+
+        if (attributesCopy.isEmpty) {
+          print('🧪 Empty selectedAttributes for item → ID: $itemId, Title: $title');
+        } else {
+          print('📌 Adding item with attributes → $attributesCopy');
+        }
+
+        quantityController.addListener(() {
+          final currentItemIndex = items.indexWhere((item) {
+            bool idMatches = item['id'] == itemId;
+            bool attributesMatch = DeepCollectionEquality().equals(
+              item['selectedAttributes'],
+              attributesCopy,
+            );
+            return idMatches && attributesMatch;
+          });
+
+          if (currentItemIndex != -1) {
+            final newQty = int.tryParse(quantityController.text) ?? 1;
+            if (newQty != items[currentItemIndex]['quantity']) {
+              items[currentItemIndex]['quantity'] = newQty;
+              final updatedTotal = newQty * items[currentItemIndex]['effectivePrice'];
+              items[currentItemIndex]['amountController'].text = updatedTotal.toStringAsFixed(2);
+            }
+          }
+        });
+
+        items.add({
+          'id': itemId,
+          'title': itemDisplayTitle,
+          'type': itemType,
+          'basePrice': baseDiscountPrice,
+          'selectedAttributes': attributesCopy, // ✅ Always added (deep copy)
+          'effectivePrice': effectivePrice,
+          'image': imageUrl,
+          'quantity': 1,
+          'amountController': amountController,
+          'nameController': nameController,
+          'quantityController': quantityController,
+        });
+      }
+
+      print('🛒 Current Cart Items: $items');
     });
-    _saveCartItems();
+
+    _showDialog(
+      context,
+      title: 'Added to Cart!',
+      content: '$itemDisplayTitle has been successfully added.',
+      onOkay: () {
+        // Optional
+      },
+    );
+
+    _saveCartItems(); // Persist cart to storage
   }
 
-  // --- Function to show attribute selection modal (re-used from previous conversation) ---
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  int parseToInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) return int.tryParse(value) ?? 0;
+    if (value is double) return value.toInt();
+    return 0;
+  }
+
   Future<void> _showAttributeSelectionModal(Map<String, dynamic> item, String itemType) async {
     List<dynamic> attributes = item['attributes'] ?? [];
     String itemName = itemType == 'product' ? item['product'] : item['servicename'];
-    String imageUrl = (itemType == 'product' ? item['image'] : (item['media'] is List && item['media'].isNotEmpty ? item['media'][0]['media_url'] : 'https://via.placeholder.com/200'));
-    double baseDiscountPrice = itemType == 'product' ? (item['sprice'] as num).toDouble() : (item['d_price'] as num).toDouble();
-
+    String imageUrl = (itemType == 'product'
+        ? item['image']
+        : (item['media'] is List && item['media'].isNotEmpty
+        ? item['media'][0]['media_url']
+        : 'https://via.placeholder.com/200'));
+    double baseDiscountPrice = itemType == 'product'
+        ? (item['sprice'] as num).toDouble()
+        : (item['d_price'] as num).toDouble();
 
     if (attributes.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('No attributes available for ${itemName}. Adding base item.', style: const TextStyle(color: AppColors.yellowHead)),
+          content: Text('No attributes available for $itemName. Adding base item.',
+              style: const TextStyle(color: AppColors.yellowHead)),
           backgroundColor: Colors.black,
           duration: const Duration(seconds: 2),
         ),
@@ -391,190 +583,278 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
       return;
     }
 
-    final selectedAttribute = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      backgroundColor: Colors.transparent, // Allows for custom shape
-      isScrollControlled: true, // Allows content to take more height if needed
-      builder: (BuildContext modalContext) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.greyDark, // Dark background for the modal
-            borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(20),
-              topRight: Radius.circular(20),
-            ),
-          ),
-          padding: EdgeInsets.only(
-            left: 16.0,
-            right: 16.0,
-            top: 16.0,
-            bottom: MediaQuery.of(modalContext).viewInsets.bottom + 16.0,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Select ${itemName} Attribute',
-                    style: const TextStyle(
-                      color: AppColors.yellowHead,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: AppColors.yellowHead),
-                    onPressed: () => Navigator.pop(modalContext),
-                  ),
-                ],
-              ),
-              const Divider(color: AppColors.yellowHead),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  // ClipRRect(
-                  //   borderRadius: BorderRadius.circular(8.0),
-                  //   child: Image.network(
-                  //     imageUrl,
-                  //     height: 60,
-                  //     width: 60,
-                  //     fit: BoxFit.cover,
-                  //     errorBuilder: (context, error, stackTrace) =>
-                  //         Image.asset('assets/placeholder.png', height: 60, width: 60, fit: BoxFit.cover),
-                  //   ),
-                  // ),
-                  // const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(itemName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        Text('Base Price: ₹${baseDiscountPrice.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white70)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              LimitedBox(
-                maxHeight: MediaQuery.of(modalContext).size.height * 0.4,
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: attributes.length,
-                  itemBuilder: (context, index) {
-                    final attr = attributes[index];
-                    String attrDisplayKey = itemType == 'product' ? attr['attribute_key'] : attr['attribute_name'];
-                    String attrDisplayValue = attr['attribute_value'].toString();
-                    // --- FIX START HERE ---
-                    double attrEffectivePrice;
+    final selectedAttributes = <String, Map<String, dynamic>>{};
+    final attributeGroups = <String, List<Map<String, dynamic>>>{};
 
-                    if (itemType == 'product') {
-                      var dprice = attr['dprice'];
-                      if (dprice is num) {
-                        attrEffectivePrice = dprice.toDouble();
-                      } else if (dprice is String) {
-                        // Attempt to parse the string to a double, or fall back to baseDiscountPrice if parsing fails
-                        attrEffectivePrice = double.tryParse(dprice) ?? baseDiscountPrice;
-                      } else {
-                        // Fallback for unexpected types (e.g., null, or non-numeric string)
-                        attrEffectivePrice = baseDiscountPrice;
-                      }
-                    } else { // itemType == 'service'
-                      var price = attr['price'];
-                      if (price is num) {
-                        attrEffectivePrice = price.toDouble();
-                      } else if (price is String) {
-                        // Attempt to parse the string to a double, or fall back to baseDiscountPrice if parsing fails
-                        attrEffectivePrice = double.tryParse(price) ?? baseDiscountPrice;
-                      } else {
-                        // Fallback for unexpected types (e.g., null, or non-numeric string)
-                        attrEffectivePrice = baseDiscountPrice;
-                      }
-                    }
-                    // --- FIX END HERE ---
-                    int? stock = (attr['stock'] as num?)?.toInt();
-                    return Card(
-                      color: Colors.black,
-                      margin: const EdgeInsets.symmetric(vertical: 8.0),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(color: AppColors.yellowHead.withOpacity(0.5)),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '$attrDisplayKey: $attrDisplayValue',
-                                    style: const TextStyle(
-                                      color: AppColors.yellowHead,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Price: ₹${attrEffectivePrice.toStringAsFixed(2)}',
-                                    style: const TextStyle(color: Colors.white70),
-                                  ),
-                                  if (stock != null && stock >= 0)
-                                    Text('Stock: $stock', style: const TextStyle(color: Colors.white70)),
-                                ],
-                              ),
-                            ),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.yellowHead,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                              ),
-                              onPressed: () {
-                                Navigator.pop(modalContext, attr);
-                              },
-                              child: const Text(
-                                "Select",
-                                style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+    for (var attr in attributes) {
+      String key = itemType == 'product' ? attr['attribute_key'] : attr['attribute_name'];
+      if (!attributeGroups.containsKey(key)) {
+        attributeGroups[key] = [];
+      }
+      attributeGroups[key]!.add(attr);
+
+      // Set default if is_default == 1
+      if ((attr['is_default'] == 1 || attr['is_default'] == '1') &&
+          !selectedAttributes.containsKey(key)) {
+        selectedAttributes[key] = attr;
+      }
+    }
+
+    // Ensure all attribute groups have a default selected if not already.
+    // This is important for cases where 'is_default' isn't set for all groups.
+    attributeGroups.forEach((groupKey, attrs) {
+      if (!selectedAttributes.containsKey(groupKey) && attrs.isNotEmpty) {
+        selectedAttributes[groupKey] = attrs.first; // Or implement logic to pick a sensible default
+      }
+    });
+
+
+    String? errorText;
+
+    // The showModalBottomSheet call returns a Future that completes when the modal is dismissed.
+    // The 'result' will be the value passed to Navigator.pop().
+    final result = await showModalBottomSheet( // Await the result of the modal
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (BuildContext modalContext) { // Capture modalContext here
+        return StatefulBuilder(
+          builder: (context, setModalState) { // This 'context' is for the StatefulBuilder
+            return Container(
+              decoration: const BoxDecoration(
+                color: AppColors.greyDark,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(20),
                 ),
               ),
-            ],
-          ),
+              padding: EdgeInsets.only(
+                left: 16.0,
+                right: 16.0,
+                top: 16.0,
+                bottom: MediaQuery.of(modalContext).viewInsets.bottom + 16.0,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Select $itemName Attribute',
+                          style: const TextStyle(
+                            color: AppColors.yellowHead,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: AppColors.yellowHead),
+                        onPressed: () => Navigator.pop(modalContext), // Use modalContext here
+                      ),
+                    ],
+                  ),
+                  const Divider(color: AppColors.yellowHead),
+                  const SizedBox(height: 10),
+                  Text(itemName,
+                      style: const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.bold)),
+                  Text('Base Price: ₹${baseDiscountPrice.toStringAsFixed(2)}',
+                      style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 20),
+
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(modalContext).size.height * 0.5,
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: attributeGroups.entries.map((entry) {
+                          String attrKey = entry.key;
+                          List<Map<String, dynamic>> attrList = entry.value;
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6.0),
+                                child: Text(
+                                  attrKey.toUpperCase(),
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              Column(
+                                children: attrList.map((attr) {
+                                  String attrValue = attr['attribute_value'].toString();
+                                  double attrEffectivePrice = itemType == 'product'
+                                      ? (attr['dprice'] is num
+                                      ? attr['dprice'].toDouble()
+                                      : double.tryParse(attr['dprice']?.toString() ?? '') ??
+                                      baseDiscountPrice)
+                                      : (attr['price'] is num
+                                      ? attr['price'].toDouble()
+                                      : double.tryParse(attr['price']?.toString() ?? '') ??
+                                      baseDiscountPrice);
+                                  int stock = itemType == 'product'
+                                      ? parseToInt(attr['stock'])
+                                      : parseToInt(attr['unit']);
+                                  bool isOutOfStock = stock <= 0;
+
+                                  bool isSelected = selectedAttributes[attrKey] == attr;
+
+                                  return GestureDetector(
+                                    onTap: isOutOfStock
+                                        ? null
+                                        : () {
+                                      setModalState(() {
+                                        selectedAttributes[attrKey] = attr;
+                                        errorText = null;
+                                      });
+                                    },
+                                    child: Card(
+                                      color: Colors.black,
+                                      margin: const EdgeInsets.symmetric(vertical: 5.0),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                        side: BorderSide(
+                                          color: isSelected
+                                              ? AppColors.yellowHead
+                                              : AppColors.yellowHead.withOpacity(0.4),
+                                        ),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(12.0),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    '$attrValue',
+                                                    style: const TextStyle(
+                                                      color: AppColors.yellowHead,
+                                                      fontWeight: FontWeight.bold,
+                                                      fontSize: 16,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    'Price: ₹${attrEffectivePrice.toStringAsFixed(2)}',
+                                                    style: const TextStyle(color: Colors.white70),
+                                                  ),
+                                                  Text(
+                                                    itemType == 'product'
+                                                        ? 'Stock: $stock'
+                                                        : 'Units: $stock',
+                                                    style: const TextStyle(color: Colors.white70),
+                                                  ),
+                                                  if (isOutOfStock)
+                                                    const Text(
+                                                      'Out of Stock',
+                                                      style: TextStyle(
+                                                          color: Colors.redAccent,
+                                                          fontWeight: FontWeight.bold),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                            Icon(
+                                              isSelected
+                                                  ? Icons.radio_button_checked
+                                                  : Icons.radio_button_off,
+                                              color: isSelected
+                                                  ? AppColors.yellowHead
+                                                  : Colors.grey,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+
+                  if (errorText != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8.0),
+                      child: Text(
+                        errorText!,
+                        style: const TextStyle(color: Colors.redAccent),
+                      ),
+                    ),
+
+                  const SizedBox(height: 12),
+
+                  Center(
+                    child: GestureDetector(
+                      onTap: () {
+                        if (selectedAttributes.length != attributeGroups.length) {
+                          setModalState(() {
+                            errorText = "Please select all required attributes.";
+                          });
+                          return;
+                        }
+
+                        // 🔍 Log selected attributes before adding to cart
+                        print("🧩 Selected Attributes before adding to cart → $selectedAttributes");
+
+                        _addItemToCart(
+                          itemId: item['id'].toString(),
+                          title: itemName,
+                          itemType: itemType,
+                          baseDiscountPrice: baseDiscountPrice,
+                          imageUrl: imageUrl,
+                          selectedAttributes: selectedAttributes,
+                        );
+
+                        // ✅ Close both sheets
+                        Navigator.pop(context);
+                        Navigator.pop(context);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 14),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [
+                              Color(0xFFB27B2B),
+                              Color(0xFFFFEC8A),
+                              Color(0xFFB37C2C),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(60),
+                        ),
+                        child: const Text(
+                          "Select",
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         );
       },
-    );
-
-    if (selectedAttribute != null) {
-      _addItemToCart(
-        itemId: item['id'].toString(),
-        title: itemName,
-        itemType: itemType,
-        baseDiscountPrice: baseDiscountPrice,
-        imageUrl: imageUrl,
-        selectedAttribute: selectedAttribute,
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Attribute selection canceled. Item not added.', style: TextStyle(color: Colors.redAccent)),
-          backgroundColor: Colors.black,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
+    ); // Await ends here
   }
 
 
@@ -722,8 +1002,6 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
     _saveCartItems(); // Save cart after updating amount
   }
 
-
-
   // --- The `_buildSearchResultsGrid` widget, updated to handle attributes ---
   Widget _buildSearchResultsGrid() {
     List<dynamic> searchResults = [..._filteredProducts, ..._filteredServices];
@@ -758,6 +1036,13 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
         double discountPrice = isProduct ? (item['sprice'] as num).toDouble() : (item['d_price'] as num).toDouble();
         String itemId = item['id'].toString(); // Ensure ID is a String for cart comparison
         String itemType = isProduct ? 'product' : 'service';
+        int stock = isProduct ? parseToInt(item['stock']) : parseToInt(item['quantity']);
+
+        print("Full item: ${item}");
+
+
+        print("stock= $stock");
+        print("RAW stock value: ${item['stock']} (${item['stock'].runtimeType})");
 
         // Determine if item has attributes and if the attributes list is not empty
         bool hasAttributes = isProduct
@@ -797,15 +1082,42 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
                 Expanded(
                   child: ClipRRect(
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                    child: Image.network(
+                    child: imageUrl.isEmpty
+                        ? Container(
+                      color: Colors.grey[400],
+                      child: const Center(
+                        child: Icon(
+                          Icons.shopping_bag,
+                          size: 80,
+                          color: Color(0xFFB27B2B),
+                        ),
+                      ),
+                    )
+                        : Image.network(
                       imageUrl,
                       width: double.infinity,
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          Image.asset('assets/placeholder.png', width: double.infinity, fit: BoxFit.cover), // Local asset for error
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return  Center(child: CircularProgressIndicator(color: AppColors.yellowHead,));
+                      },
+                      errorBuilder: (context, error, stackTrace) {
+                        print('Image failed to load: $imageUrl');
+                        return Container(
+                          color: Colors.grey[400],
+                          child: const Center(
+                            child: Icon(
+                              Icons.shopping_bag,
+                              size: 80,
+                              color: Color(0xFFB27B2B),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
+
                 Padding(
                   padding: const EdgeInsets.all(10),
                   child: Column(
@@ -826,27 +1138,28 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
                         text: TextSpan(
                           children: [
                             TextSpan(
-                              text: '₹${discountPrice.toStringAsFixed(2)} ', // Format to 2 decimal places
+                              text: '₹${regularPrice.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.grey[700],
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                            const TextSpan(text: ' '),
+                            TextSpan(
+                              text: '₹${discountPrice.toStringAsFixed(2)}',
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.greenAccent, // Good contrast
-                              ),
-                            ),
-                            TextSpan(
-                              text: '₹${regularPrice.toStringAsFixed(2)}', // Format to 2 decimal places
-                              style: const TextStyle(
-                                fontSize: 14,
-                                color: Colors.grey,
-                                decoration: TextDecoration.lineThrough,
+                                color: Colors.green,
                               ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 8),
-                      // --- Add to Cart Button Logic ---
                       SizedBox(
+                          height: 30,
                           width: double.infinity,
                           child: Container(
                             decoration: BoxDecoration(
@@ -859,7 +1172,7 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight,
                               ),
-                              borderRadius: BorderRadius.circular(30),
+                              borderRadius: BorderRadius.circular(9),
                             ),
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
@@ -871,21 +1184,44 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
                               ),
                               onPressed: () {
                                 print("attributesAvailableValfinal::: $attributesAvailable");
-                                print("attributesAvailableValfinal::: $attributesAvailable");
+
                                 if (attributesAvailable) {
-                                  // If attributes exist, show the selection modal
+                                  // Don’t check stock here – handled per attribute inside modal
                                   _showAttributeSelectionModal(item, itemType);
-                                } else {
-                                  // If no attributes, add the base item directly
-                                  _addItemToCart(
-                                    itemId: itemId,
-                                    title: title,
-                                    itemType: itemType,
-                                    baseDiscountPrice: discountPrice,
-                                    imageUrl: imageUrl,
-                                    selectedAttribute: null, // Explicitly no attribute selected
-                                  );
+                                  return;
                                 }
+
+                                // No attributes → check base item stock
+                                int stock = parseToInt(item['stock']);
+                                int quantity = parseToInt(item['quantity']);
+                                String unit = item['unit']?.toString() ?? '0';
+
+                                print("stock::: $stock");
+                                print("quantity::: $quantity");
+                                print("unit::: $unit");
+
+                                bool isServiceOutOfStock = itemType == 'service' && (quantity == 0);
+                                bool isProductOutOfStock = itemType == 'product' && stock == 0;
+
+                                if (isProductOutOfStock || isServiceOutOfStock) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('This item is currently out of stock.'),
+                                      backgroundColor: Colors.redAccent,
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                // If no attributes and in stock → add directly
+                                _addItemToCart(
+                                  itemId: itemId,
+                                  title: title,
+                                  itemType: itemType,
+                                  baseDiscountPrice: discountPrice,
+                                  imageUrl: imageUrl,
+                                  selectedAttributes: {}, // ✅ Send empty map instead of null
+                                );
                               },
                               child: Text(
                                 attributesAvailable ? "Add" : "Add", // Still "Add" if attributes, but will open modal
@@ -942,7 +1278,6 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
         children: [
           const SizedBox(height: 15),
 
-          // 🧾 Header Row
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: SizedBox(
@@ -993,14 +1328,18 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
             ),
           ),
 
+          SizedBox(height: 16,),
+
           const Divider(color: Color(0x5BD4AD55), height: 1),
+
+          SizedBox(height: 16,),
+
 
           // 🧱 Item Rows inside this container now
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             child: Column(
-//TODO show list add in cart
-             //children: List.generate(items.length, (index) => _buildItemRow(index)),
+              //children: List.generate(items.length, (index) => _buildItemRow(index)),
               children: List.generate(items.length, (index) => _buildItemRow(index)),
             ),
           ),
@@ -1009,7 +1348,7 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: SizedBox(
-              height: 50,
+              height: 55,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -1029,19 +1368,20 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
 
 
   Widget _buildItemRow(int index) {
-    // Ensure 'amountController' and 'nameController' are TextEditingController instances
-    // This assumes they are already created and stored in _addItemToCart
     final TextEditingController nameController = items[index]["nameController"];
     final TextEditingController amountController = items[index]["amountController"];
 
-    return Row(
-      children: [
-        _buildTextField(nameController, flex: 3, readOnly: true), // Name should likely be read-only
-        const SizedBox(width: 6),
-        _buildQuantityField(index),
-        const SizedBox(width: 6),
-        _buildTextField(amountController, flex: 2, readOnly: true), // Amount should be read-only as it's calculated
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14.0),
+      child: Row(
+        children: [
+          _buildTextField(nameController, flex: 3, readOnly: true), // Item name field
+          const SizedBox(width: 6),
+          _buildQuantityField(index), // 👈 QUANTITY FIELD USED HERE
+          const SizedBox(width: 6),
+          _buildTextField(amountController, flex: 2, readOnly: true), // Amount field
+        ],
+      ),
     );
   }
 
@@ -1072,35 +1412,36 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
   }
 
   // _buildQuantityField remains largely unchanged, just ensuring correct access to quantity
+
   Widget _buildQuantityField(int index) {
-    // Get the current quantity value from the item map
-    final int currentQuantity = items[index]["quantity"] as int; // Cast for safety
+    final int currentQuantity = items[index]["quantity"] as int;
 
-    // Create a new TextEditingController for quantity or update existing one
-    // If you need to manage this controller's lifecycle, consider passing it down or using a different state pattern
-    final TextEditingController quantityController = TextEditingController(
-      text: currentQuantity.toString(),
-    );
+    // 🛡️ Initialize controller if missing
+    if (items[index]["quantityController"] == null) {
+      final controller = TextEditingController(text: currentQuantity.toString());
 
-    // Add a listener to update the internal quantity when the user types
-    quantityController.addListener(() {
-      final newQuantity = int.tryParse(quantityController.text) ?? 0;
-      if (items[index]["quantity"] != newQuantity) { // Only update if value actually changed
-        setState(() {
+      controller.addListener(() {
+        final newQuantity = int.tryParse(controller.text) ?? 1;
+        if (items[index]["quantity"] != newQuantity) {
           items[index]["quantity"] = newQuantity;
           updateAmount(index);
-        });
-      }
-    });
+          setState(() {});
+        }
+      });
+
+      items[index]["quantityController"] = controller;
+    }
+
+    final quantityController = items[index]["quantityController"] as TextEditingController;
 
 
     return Expanded(
       flex: 2,
       child: Container(
-        decoration: _inputDecorationGradient(), // Assuming this is defined elsewhere
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: _inputDecorationGradient(),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
         child: TextField(
-          controller: quantityController, // Use the new controller
+          controller: quantityController,
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white),
@@ -1112,24 +1453,24 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
                 GestureDetector(
                   onTap: () {
                     incrementQuantity(index);
-                    // Manually update controller text after increment/decrement
-                    quantityController.text = items[index]["quantity"].toString();
+                    quantityController.text =
+                        items[index]["quantity"].toString();
                   },
-                  child: const Icon(Icons.arrow_drop_up, size: 25, color: Colors.white),
+                  child:
+                  const Icon(Icons.arrow_drop_up, size: 25, color: Colors.white),
                 ),
                 GestureDetector(
                   onTap: () {
                     decrementQuantity(index);
-                    // Manually update controller text after increment/decrement
-                    quantityController.text = items[index]["quantity"].toString();
+                    quantityController.text =
+                        items[index]["quantity"].toString();
                   },
-                  child: const Icon(Icons.arrow_drop_down, size: 25, color: Colors.white),
+                  child: const Icon(Icons.arrow_drop_down,
+                      size: 25, color: Colors.white),
                 ),
               ],
             ),
           ),
-          // onChanged is handled by the listener on quantityController
-          // onChanged: (value) { /* ... this will be handled by the listener */ },
         ),
       ),
     );
@@ -1137,21 +1478,25 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
 
   // Inside your _YourBillingSoftwarePageState class
   Widget _buildFooterButton(String label) {
-    // Determine if it's the dynamic customer/summary button based on current state
-    final String actualLabel = _isCustomerAdded && label == "ADD CUSTOMER"
-        ? "BILL SUMMARY"
-        : label;
+    final String actualLabel =
+    _isCustomerAdded && label == "ADD CUSTOMER" ? "BILL SUMMARY" : label;
 
     bool isCancel = actualLabel == "Cancel";
-    // The gradient button should apply to "ADD CUSTOMER", "BILL SUMMARY", and "ADD SUPPLIER"
-    bool isGradientButton = actualLabel == "ADD CUSTOMER" || actualLabel == "ADD SUPPLIER" || actualLabel == "BILL SUMMARY";
+    bool isGradientButton = actualLabel == "ADD CUSTOMER" ||
+        actualLabel == "ADD SUPPLIER" ||
+        actualLabel == "BILL SUMMARY";
 
     return GestureDetector(
-      onTap: () {
-        setState(() => activeButton = actualLabel); // Use actualLabel for active state
+      onTap: () async {
+        if (_isButtonDisabled) return; // Prevent multiple taps
+        setState(() => _isButtonDisabled = true);
+
+        setState(() => activeButton = actualLabel);
 
         if (actualLabel == "ADD CUSTOMER") {
           if (items.isEmpty) {
+            _isButtonDisabled = false;
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text("Please add items to generate a bill"),
@@ -1159,19 +1504,41 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
                 backgroundColor: Colors.redAccent,
               ),
             );
-            return; // Stop navigation if no items
+            return;
           }
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => BillingCustomerScreen()),
-          ).then((result) {
-            // This .then() block executes when you pop back from BillingCustomerScreen
-            if (result == true) { // Assuming BillingCustomerScreen sends 'true' if customer added/selected
-              _setCustomerAddedStatus(true); // Update status to true
-            }
-          });
-        } else if (actualLabel == "BILL SUMMARY") { // If button says "BILL SUMMARY"
+
+          showDialog(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => const AlertDialog(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              content: Center(
+                child: CircularProgressIndicator(color: Color(0xFFFEEB89)),
+              ),
+            ),
+          );
+
+          await Future.delayed(const Duration(seconds: 1));
+          if (context.mounted) Navigator.of(context).pop();
+
+          if (context.mounted) {
+            _showDialog(
+              context,
+              title: "Customer Added",
+              content: "Your item has been added successfully for billing.",
+              onOkay: () async {
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => BillingCustomerScreen()),
+                );
+                if (result == true) _setCustomerAddedStatus(true);
+              },
+            );
+          }
+        } else if (actualLabel == "BILL SUMMARY") {
           if (items.isEmpty) {
+            _isButtonDisabled = false;
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text("No items to summarize."),
@@ -1181,31 +1548,68 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
             );
             return;
           }
-          // Navigate to the Bill Summary screen
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => BillingScreen()), // Pass cart items if needed
-          );
+          if (context.mounted) {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => BillingScreen()),
+            );
+          }
         } else if (actualLabel == "Cancel") {
-          // Clear all relevant billing state
-          _clearAllBillingState();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Bill cleared and customer removed."),
-              duration: Duration(seconds: 2),
-              backgroundColor: Colors.green,
-            ),
+          if (items.isEmpty) {
+            _isButtonDisabled = false;
+            return; // No need to show dialog if nothing to cancel
+          }
+
+          showDialog(
+            context: context,
+            builder: (BuildContext context) {
+              return AlertDialog(
+                backgroundColor: const Color(0xFF1E1E1E),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: Color(0xFFFEEB89)),
+                ),
+                title: Text(
+                  "Confirm Cancellation",
+                  style: TextStyle(
+                      color: AppColors.yellowHead,
+                      fontWeight: FontWeight.bold),
+                ),
+                content: const Text(
+                  "Are you sure you want to cancel your product and service list?",
+                  style: TextStyle(color: Colors.white70),
+                ),
+                actions: [
+                  TextButton(
+                    child: const Text("No", style: TextStyle(color: Colors.white70)),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                  TextButton(
+                    child: const Text("Yes", style: TextStyle(color: Color(0xFFFEEB89))),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      _clearAllBillingState();
+                      _showDialog(
+                        context,
+                        title: "Bill Cancelled",
+                        content: "Your product and service list has been successfully cleared.",
+                      );
+                    },
+                  ),
+                ],
+              );
+            },
           );
-          // You might want to pop the current screen or navigate to a fresh state if "Cancel" means starting over completely
-          // Navigator.pop(context); // Example: Pop the current screen
         }
-        // Add logic for "ADD SUPPLIER" here if needed
-        // else if (actualLabel == "ADD SUPPLIER") {
-        //   // Handle ADD SUPPLIER logic here
-        // }
+
+        // Re-enable button after short delay
+        await Future.delayed(const Duration(milliseconds: 300));
+        if (mounted) setState(() => _isButtonDisabled = false);
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
         decoration: isGradientButton
             ? BoxDecoration(
           gradient: const LinearGradient(
@@ -1223,17 +1627,16 @@ class _BillingSoftwareScreenState extends State<BillingSoftwareScreen> {
           borderRadius: BorderRadius.circular(30),
         ),
         child: Text(
-          actualLabel, // Display the actual determined label
+          actualLabel,
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
-            color: isCancel ? Colors.red : Colors.black,
+            color: isCancel ? Colors.red : Colors.grey[700],
           ),
         ),
       ),
     );
   }
-
   BoxDecoration _inputDecorationGradient() {
     return BoxDecoration(
       gradient: const LinearGradient(

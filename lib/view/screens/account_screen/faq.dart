@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
+import '../../../widgets/NoInternetScreen.dart';
 import '../../../widgets/backbutton.dart';
+import '../helper/hasInternetConnection.dart';
 
 class FaqScreen extends StatefulWidget {
   const FaqScreen({Key? key}) : super(key: key);
@@ -21,6 +23,25 @@ class _TermsScreenState extends State<FaqScreen> {
   }
 
   Future<void> fetchTermsAndConditions() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                fetchTermsAndConditions();             // Retry fetching data
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+
     const url = 'https://www.savieshclub.com/restapi/faqs.php';
     try {
       final response = await http.get(Uri.parse(url));
@@ -114,7 +135,7 @@ class _TermsScreenState extends State<FaqScreen> {
               const SizedBox(height: 40),
               termsContent == null
                   ? const Center(
-                child: CircularProgressIndicator(),
+                child: CircularProgressIndicator(color:Color(0xFFFEEB89)),
               )
                   : RichText(
                 text: TextSpan(

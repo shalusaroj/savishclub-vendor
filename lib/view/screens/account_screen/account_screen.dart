@@ -62,11 +62,7 @@ class AccountScreen extends StatelessWidget {
               text: 'accountp6'.tr,
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FaqScreen())),
             ),
-            GradientAccountTile(
-              icon: Icons.delete_outline,
-              text: 'Accountb'.tr,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountDeletionScreen())),
-            ),
+
           ],
         ),
       ),

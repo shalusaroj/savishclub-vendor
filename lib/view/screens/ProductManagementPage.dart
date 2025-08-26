@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/addproducts_screen.dart';
 import 'dart:convert';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/listtab.dart';
-import '../../widgets/sechbutton.dart'; // Assuming this path is correct for AppColors// <<< ADD THIS IMPORT for AddProductsScreen
+import '../../widgets/sechbutton.dart';
+import 'helper/hasInternetConnection.dart'; // Assuming this path is correct for AppColors// <<< ADD THIS IMPORT for AddProductsScreen
 
 class Product {
   final int id;
@@ -18,8 +20,10 @@ class Product {
   int productOrder; // Can be updated
   final int merchantId;
   final int groupId;
-  final int sprice; // Selling price
-  final int rprice; // Regular price
+  final int sprice;
+  final int rprice;
+  String? feature;
+
 
   Product({
     required this.id,
@@ -34,6 +38,8 @@ class Product {
     required this.groupId,
     required this.sprice,
     required this.rprice,
+    required this.feature,
+
   });
 
   factory Product.fromJson(Map<String, dynamic> json) {
@@ -53,6 +59,8 @@ class Product {
       groupId: json['groupId'] as int,
       sprice: json['sprice'] as int,
       rprice: json['rprice'] as int,
+      feature: json['feature'] as String?,
+
     );
   }
 
@@ -70,6 +78,8 @@ class Product {
       'groupId': groupId,
       'sprice': sprice,
       'rprice': rprice,
+      'feature': feature,
+
     };
   }
 }
@@ -80,6 +90,10 @@ class ProductCard extends StatelessWidget {
   final TextEditingController? stockController;
   final Function(int productId, String newValue)? onStockChanged;
   final bool showApprovalStatus;
+  final bool showDeleteIcon;
+  final VoidCallback onDelete;
+
+
 
   const ProductCard({
     Key? key,
@@ -88,6 +102,10 @@ class ProductCard extends StatelessWidget {
     this.stockController,
     this.onStockChanged,
     this.showApprovalStatus = false,
+    this.showDeleteIcon = false,        // <-- add this
+    required this.onDelete,
+
+
   }) : super(key: key);
 
   @override
@@ -121,7 +139,18 @@ class ProductCard extends StatelessWidget {
                   topLeft: Radius.circular(15),
                   topRight: Radius.circular(15),
                 ),
-                child: Image.network(
+                child: (product.image.isEmpty)
+                    ? Container(
+                  color: Colors.grey[400],
+                  child: const Center(
+                    child: Icon(
+                      Icons.shopping_bag,
+                      size: 80,
+                      color: Color(0xFFB27B2B),
+                    ),
+                  ),
+                )
+                    : Image.network(
                   product.image,
                   fit: BoxFit.cover,
                   loadingBuilder: (context, child, loadingProgress) {
@@ -129,21 +158,22 @@ class ProductCard extends StatelessWidget {
                       print('Image loaded successfully: ${product.image}');
                       return child;
                     }
-                    return Center(
-                      child: CircularProgressIndicator(
-                        value: loadingProgress.expectedTotalBytes != null
-                            ? loadingProgress.cumulativeBytesLoaded /
-                            (loadingProgress.expectedTotalBytes ?? 1)
-                            : null,
-                      ),
+                    return const Center(
+                      child: CircularProgressIndicator(),
                     );
                   },
                   errorBuilder: (context, error, stackTrace) {
                     print('Failed to load image: ${product.image}');
                     print('Error: $error');
-                    return Image.network(
-                      'https://placehold.co/200x150/2C2C2C/FFFFFF?text=No+Image',
-                      fit: BoxFit.contain,
+                    return Container(
+                      color: Colors.grey[400],
+                      child: const Center(
+                        child: Icon(
+                          Icons.shopping_bag,
+                          size: 80,
+                          color: Color(0xFFB27B2B),
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -170,63 +200,78 @@ class ProductCard extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        '₹${product.sprice}',
+                        '₹${product.rprice}',
                         style: const TextStyle(
                           color: Color(0xFF545454),
                           fontSize: 16,
                           fontFamily: 'Urbanist',
                           fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.lineThrough, // 🔴 Strikethrough
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      isStockEditable && stockController != null
-                          ? SizedBox(
-                        width: 60,
-                        height: 25,
-                         child: TextFormField(
-                        controller: stockController,
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
+                      SizedBox(width: 8,),
+                      Text(
+                        '₹${product.sprice}',
                         style: const TextStyle(
-                          color: Colors.grey, // 👈 Set text color to grey
-                          fontSize: 12,
+                          color: Colors.green, // ✅ Green color for sale price
+                          fontSize: 16,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w600,
                         ),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(vertical: 4.0),
-                          hintText: 'Add Stock',
-                          border: OutlineInputBorder(),
-                          enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: Colors.orange),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: Colors.orange, width: 2.0),
-                          ),
-                        ),
-                        onChanged: (value) {
-                          onStockChanged?.call(product.id, value);
-                        },
                       ),
 
-            )
-                          : Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF03B60C),
-                          borderRadius: BorderRadius.circular(6.83),
-                        ),
-                        child: Text(
-                          '${product.stock} in stock',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontFamily: 'Urbanist',
-                          ),
-                        ),
-                      ),
                     ],
                   ),
+
+                  SizedBox(height: 6,),
+
+                  isStockEditable && stockController != null
+                      ? SizedBox(
+                    width: 60,
+                    height: 25,
+                    child: TextFormField(
+                      controller: stockController,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.grey, // 👈 Set text color to grey
+                        fontSize: 12,
+                      ),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(vertical: 4.0),
+                        hintText: 'Add Stock',
+                        border: OutlineInputBorder(),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: Colors.orange),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: Colors.orange, width: 2.0),
+                        ),
+                      ),
+                      onChanged: (value) {
+                        onStockChanged?.call(product.id, value);
+                      },
+                    ),
+
+                  )
+                      : Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF03B60C),
+                      borderRadius: BorderRadius.circular(6.83),
+                    ),
+                    child: Text(
+                      '${product.stock} in stock',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontFamily: 'Urbanist',
+                      ),
+                    ),
+                  ),
+
                   if (showApprovalStatus) ...[
                     const SizedBox(height: 4),
                     Text(
@@ -255,6 +300,8 @@ class ProductCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                   ],
+
+
                   const SizedBox(height: 10),
                   GestureDetector(
                     onTap: () {
@@ -294,6 +341,9 @@ class ProductCard extends StatelessWidget {
                       ),
                     ),
                   ),
+
+
+
                 ],
               ),
             ),
@@ -322,11 +372,16 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
   late TabController _tabController;
   bool _isLoading = true;
   String? _errorMessage;
+  bool _isDeleteMode = false;
+
 
   List<Product> _allProducts = [];
   List<Product> _activeProducts = [];
   List<Product> _outOfStockProducts = [];
   List<Product> _draftProducts = [];
+  bool _isSubmitting = false; // Declare at state level
+
+
 
   // Map to hold TextEditingControllers for editable stock fields
   final Map<int, TextEditingController> _stockControllers = {};
@@ -342,6 +397,8 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
   @override
   void initState() {
     super.initState();
+    print('🔍 initState called — Fetching products...');
+
     _tabController = TabController(length: 3, vsync: this);
     _fetchProducts();
   }
@@ -356,21 +413,49 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
 
   // --- API Calls ---
   Future<void> _fetchProducts() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                _fetchProducts();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
+    final headers = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    };
+
+    print('📤 Fetching products...');
+    print('🔗 GET URL: $_getProductsUrl');
+    print('🧾 Headers: $headers');
+    print('📦 Request Body: (none - GET request)');
+
     try {
       final response = await http.get(
         Uri.parse(_getProductsUrl),
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache',
-          'Expires': '0',
-        },
+        headers: headers,
       );
 
+      print('✅ Response Status: ${response.statusCode}');
+      print('📥 Response Body: ${response.body}');
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> responseData = json.decode(response.body);
@@ -379,7 +464,7 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
               .map((json) => Product.fromJson(json))
               .toList();
           _filterProducts();
-          _initializeStockControllers(); // Initialize controllers after fetching and filtering
+          _initializeStockControllers();
         } else {
           _errorMessage = responseData['message'] ?? 'Failed to load products.';
         }
@@ -388,6 +473,7 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
       }
     } catch (e) {
       _errorMessage = 'Network Error: $e';
+      print('❌ Exception: $e');
     } finally {
       setState(() {
         _isLoading = false;
@@ -449,7 +535,12 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
     try {
       final response = await http.post(
         Uri.parse(_updateOrderUrl),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
         body: json.encode({
           "vendorid": widget.vendorId,
           "groupid": widget.groupId, // Assuming groupid is relevant for product order update
@@ -475,11 +566,10 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
   }
 
   Future<void> _bulkUpdateProductStock() async {
-    // Only send updates for products that have pending changes
     final List<Map<String, dynamic>> productsPayload = _pendingStockUpdates.entries.map((entry) {
       return {
         "product_id": entry.key,
-        "stock": entry.value, // Use the updated stock value from _pendingStockUpdates
+        "stock": entry.value,
       };
     }).toList();
 
@@ -501,10 +591,15 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
       if (response.statusCode == 200) {
         final Map<String, dynamic> responseData = json.decode(response.body);
         if (responseData['status'] == 'success') {
-          _showMessage('Product stock updated successfully!');
-          // Clear pending updates and re-fetch to reflect changes
           _pendingStockUpdates.clear();
           _fetchProducts();
+
+          _showDialog(
+            context,
+            title: 'Success',
+            content: 'Product stock updated successfully!',
+            onOkay: () {},
+          );
         } else {
           _showMessage(responseData['message'] ?? 'Failed to bulk update stock.');
         }
@@ -515,6 +610,131 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
       _showMessage('Network error bulk updating stock: $e');
     }
   }
+
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _deleteProduct(int productId) async { // **FIXED**: Changed parameter type to int
+    final url = Uri.parse('https://savieshclub.com/restapi/vendor/deleteProduct.php?id=$productId');
+
+    try {
+      final response = await http.delete(url);
+
+      if (response.statusCode == 200) {
+        print("Product deleted successfully"); // Changed log message
+
+
+        // Show your custom dialog for success AFTER the UI update is triggered
+        _showDialog(
+          context,
+          title: 'Success!',
+          content: 'Product deleted successfully.', // Changed content message
+          onOkay: () {
+            _fetchProducts();
+            // If _filterProducts already handles the UI update and re-fetching,
+            // you might not need _fetchProducts() here, or only if you need a
+            // full refresh from the server again.
+            // _fetchProducts(); // Consider if this is truly needed after local update
+          },
+        );
+
+      } else {
+        print("Failed to delete product. Status: ${response.statusCode}, Body: ${response.body}"); // Changed log message
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to delete product: ${response.statusCode}')), // Changed message
+        );
+      }
+    } catch (e) {
+      print("Error deleting product: $e"); // Changed log message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error deleting product: $e')), // Changed message
+      );
+    }
+  }
+
 
   // Callback from ProductCard when stock is changed
   void _handleStockChange(int productId, String newValue) {
@@ -561,13 +781,13 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(height: 60,),
+            const SizedBox(height: 60),
             Padding(
               padding: const EdgeInsets.only(left: 18.0, right: 18),
               child: Row(
                 children: [
-                  BackButtonWidget(),
-                   Spacer(),
+                  const BackButtonWidget(),
+                  const Spacer(),
                   SearchButtonWidget(
                     onSearch: (query) {
                       setState(() {
@@ -578,14 +798,92 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
                 ],
               ),
             ),
-            SizedBox(height: 30,),
-
+            const SizedBox(height: 30),
 
             ListTab(
               tabController: _tabController,
               tabs: const ['Active', 'Out of Stock', 'Draft'],
             ),
 
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              height: 60,
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: IgnorePointer(
+                ignoring: !_isDeleteMode, // disables interaction when not dragging
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 300),
+                  opacity: _isDeleteMode ? 1.0 : 0.0,
+                  child: Center(
+                    child: DragTarget<Product>( // **FIXED**: Changed 'product' to 'Product'
+                      onWillAccept: (data) => true,
+                      onAccept: (product) async { // **FIXED**: Changed 'service' to 'product' parameter
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => Theme(
+                            data: Theme.of(context).copyWith(
+                              dialogBackgroundColor: Colors.black,
+                              textTheme: Theme.of(context).textTheme.copyWith(
+                                titleMedium: const TextStyle(color: AppColors.yellowHead),
+                                bodyMedium: const TextStyle(color: AppColors.yellowHead),
+                              ),
+                            ),
+                            child: AlertDialog(
+                              title: const Text('Confirm Deletion', style: TextStyle(fontSize: 16, color: Colors.white)),
+                              content: Text(
+                                  'Are you sure you want to delete "${product.product}"?'), // **FIXED**: Used product.product
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context, false),
+                                  child: const Text('No', style: TextStyle(color: Colors.white)),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context, true),
+                                  child: const Text('Yes',
+                                      style: TextStyle(color: AppColors.yellowHead)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+
+                        if (confirm == true) {
+                          await _deleteProduct(product.id); // **FIXED**: Passed int product.id
+                        }
+                      },
+                      builder: (context, candidateData, rejectedData) {
+                        return Container(
+                          width: 100,
+                          height: 100,
+                          decoration: BoxDecoration( // Removed const due to dynamic colors
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: candidateData.isNotEmpty
+                                  ? [
+                                Colors.red.shade700,
+                                Colors.red.shade900,
+                              ]
+                                  : [
+                                const Color(0xFFB27B2B),
+                                const Color(0xFFFFEC8A),
+                                const Color(0xFFB37C2C),
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.delete_outline_rounded,
+                            color: candidateData.isNotEmpty ? Colors.white : Colors.grey,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
             const SizedBox(height: 16),
 
@@ -597,10 +895,13 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
                   ? Center(
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
-                  child: Text(
-                    'Error: $_errorMessage\nTap to retry',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.red, fontSize: 16),
+                  child: GestureDetector(
+                    onTap: _fetchProducts, // Tap to retry on error
+                    child: Text(
+                      'Error: $_errorMessage\nTap to retry',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.red, fontSize: 16),
+                    ),
                   ),
                 ),
               )
@@ -615,11 +916,37 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
             ),
           ],
         ),
-        floatingActionButton: FloatingActionButton(
-          onPressed: _bulkUpdateProductStock,
-          backgroundColor: AppColors.yellowHead,
-          child: const Icon(Icons.save, color: Colors.black),
-          tooltip: 'Save Stock Changes',
+        floatingActionButton: GestureDetector(
+          onTap: _isSubmitting ? null : () async {
+            setState(() => _isSubmitting = true);
+            await _bulkUpdateProductStock();
+            setState(() => _isSubmitting = false);
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [
+                  Color(0xFFB27B2B),
+                  Color(0xFFFFEC8A),
+                  Color(0xFFB37C2C),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: _isSubmitting
+                ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.black),
+              ),
+            )
+                : const Icon(Icons.save, color: Colors.black),
+          ),
         ),
       ),
     );
@@ -627,48 +954,141 @@ class _ProductManagementPageState extends State<ProductManagementPage> with Sing
 
   Widget _buildProductGrid(List<Product> products, String tabName) {
     if (products.isEmpty) {
-      return Center(
-        child: Text(
-          'No products in this category.',
-          style: TextStyle(color: AppColors.greyLight, fontSize: 16),
-        ),
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Image.asset("assets/images/noproduct.png"),
+          const SizedBox(height: 4),
+          const Text(
+            'No Product in this group.',
+            style: TextStyle(color: AppColors.yellowHead, fontSize: 16),
+          ),
+        ],
       );
     }
+
+    // Define a consistent size for the ProductCard.
+    // IMPORTANT: ADJUST THIS VALUE to your ProductCard's actual height
+    // when its width is determined by maxCrossAxisExtent.
+    // childAspectRatio: 0.53 suggests height is (width / 0.53).
+    // If maxCrossAxisExtent is 250, then height is approximately 250 / 0.53 = 471.69
+    const double productCardWidth = 250.0; // This is maxCrossAxisExtent
+    const double productCardCalculatedHeight = productCardWidth / 0.53;
+
+
     return GridView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate:  SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 250, // width of each card
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 40),
+      physics: const BouncingScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent( // Added const
+        maxCrossAxisExtent: 250,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 0.50, // you can tweak this
+        childAspectRatio: 0.53,
       ),
-      padding: const EdgeInsets.all(10.0),
       itemCount: products.length,
       itemBuilder: (BuildContext context, int index) {
         final product = products[index];
         final bool isStockEditable = tabName == 'Out of Stock';
-        final bool showApprovalInfo = tabName == 'Draft'; // Show approval info only for Draft tab
+        final bool showApprovalInfo = tabName == 'Draft';
 
-        // Provide TextEditingController only if editable
         TextEditingController? controller;
         if (isStockEditable) {
           controller = _stockControllers.putIfAbsent(
-            product.id,
+            product.id, // Pass product.id directly (it's an int)
                 () => TextEditingController(text: product.stock.toString()),
           );
         }
 
-        return ProductCard(
-          key: ValueKey(product.id), // Unique key for widget identification
-          product: product,
-          // Removed cardWidth and cardHeight here
-          isStockEditable: isStockEditable,
-          stockController: controller,
-          onStockChanged: _handleStockChange,
-          showApprovalStatus: showApprovalInfo, // Pass the new parameter
+        return LongPressDraggable<Product>( // **FIXED**: Use Product type
+          data: product,
+          onDragStarted: () {
+            setState(() {
+              _isDeleteMode = true;
+            });
+          },
+          onDragEnd: (_) {
+            setState(() {
+              _isDeleteMode = false;
+            });
+          },
+          feedback: Material(
+            color: Colors.transparent,
+            child: SizedBox(
+              width: productCardWidth,
+              height: productCardCalculatedHeight-15, // Use calculated height
+              child: Opacity(
+                opacity: 0.8,
+                child: ProductCard(
+                  product: product,
+                  // Pass minimal required properties for feedback
+                  // Other properties might be omitted for a simpler feedback visual
+                  isStockEditable: false, // Feedback shouldn't be editable
+                  showDeleteIcon: false, // Feedback shouldn't show delete
+                  onDelete: () {}, // No action on feedback delete
+                ),
+              ),
+            ),
+          ),
+          childWhenDragging: SizedBox(
+            width: productCardWidth,
+            height: productCardCalculatedHeight-15, // Use calculated height
+            child: Opacity(
+              opacity: 0.3,
+              child: ProductCard(
+                product: product,
+                isStockEditable: isStockEditable,
+                stockController: controller,
+                showApprovalStatus: showApprovalInfo,
+                showDeleteIcon: false, // Hide delete icon when dragging this specific item
+                onDelete: () {}, // No action on childWhenDragging delete
+              ),
+            ),
+          ),
+          child: AnimatedPadding(
+            duration: const Duration(milliseconds: 200),
+            padding: EdgeInsets.only(top: _isDeleteMode ? 4 : 0),
+            child: ProductCard(
+              key: ValueKey(product.id), // Ensure unique key for each product
+              product: product,
+              isStockEditable: isStockEditable,
+              stockController: controller,
+              onStockChanged: _handleStockChange, // Pass _handleStockChange directly
+              showApprovalStatus: showApprovalInfo,
+              // You might need a way to track which products have been dragged over the delete target
+              // to show a delete icon. For a simple drag-to-delete, you might not need `_deleteModeProductIds`.
+              // If you want to visually mark items ready for delete (e.g., in a multi-select mode), you'd manage `_deleteModeProductIds`
+              // For a single drag-and-drop delete, `showDeleteIcon` might not be necessary here.
+              showDeleteIcon: false, // Default to false unless you have specific logic to show it
+              onDelete: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text("Delete Product"),
+                    content: Text(
+                        "Are you sure you want to delete \"${product.product}\"?"),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text("Cancel"),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text("Delete",
+                            style: TextStyle(color: Colors.red)),
+                      ),
+                    ],
+                  ),
+                );
+
+                if (confirm == true) {
+                  await _deleteProduct(product.id); // Pass int product.id
+                }
+              },
+            ),
+          ),
         );
       },
     );
   }
 }
-

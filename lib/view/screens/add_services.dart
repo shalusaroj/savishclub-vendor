@@ -7,8 +7,10 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:savishclub_vendor/view/screens/upload_document.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
+import 'helper/hasInternetConnection.dart';
 
 class AddServicesScreen extends StatefulWidget {
   final int? serviceId;
@@ -61,13 +63,18 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
 
   bool _isButtonDisabled = false;
 
-
-
   @override
   void initState() {
     super.initState();
-    print("Received product ID: ${widget.serviceId}");
-    print("All Uploaded Images: $uploadedImageUrls");
+
+    print("🟢 initState Called");
+    print("📦 Received Service ID: ${widget.serviceId}");
+
+    // Initialize image lists
+    uploadedImageUrls = [];
+    _selectedImages = [];
+
+    // Fetch data
     fetchServiceData();
     _fetchVendorCategory();
     fetchGroupData();
@@ -76,27 +83,58 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
   bool validateInputs() {
     bool ok = true;
 
-    // First clear previous errors
+    // Clear previous errors
     _groupError = null;
     for (var a in _attributes) {
       a['keyError'] = null;
+      a['valueError'] = null; // Clear value error
     }
 
-    // ── Group selected? ────────────────────────────────────────────
+    // ── Validate Group ──
     if (_selectedGroup == null || _selectedGroup!.isEmpty) {
       _groupError = 'Please select a group';
       ok = false;
     }
 
+    // ── Validate Attributes ──
+    if (_hasAttributes) {
+      for (var attr in _attributes) {
+        if (attr['name'] == null || attr['name'].toString().trim().isEmpty) {
+          attr['keyError'] = 'Attribute name is required';
+          ok = false;
+        }
 
+        if (attr['value'] == null || attr['value'].toString().trim().isEmpty) {
+          attr['valueError'] = 'Value is required';
+          ok = false;
+        }
+      }
+    }
 
-    // Tell Flutter to rebuild so errors appear
-    setState(() {});
+    setState(() {}); // Update UI with any error messages
     return ok;
   }
 
-
   Future<void> _fetchVendorCategory() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                _fetchVendorCategory();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -106,7 +144,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     try {
       final response = await http.get(
         Uri.parse(apiUrl),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
       );
 
       print('Response Body: ${response.body}'); // Debugging
@@ -141,6 +184,24 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
   }
 
   Future<void> fetchGroupData() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                fetchGroupData();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -150,7 +211,14 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     print('requested GroupUrl $url');
 
     try {
-      final response = await http.get(url);
+      final response = await http.get(url,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
       print("Response Status Code: ${response.statusCode}");
 
       if (response.statusCode == 200) {
@@ -184,15 +252,31 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     final pickedFile = await ImagePicker().pickImage(source: source);
     if (pickedFile != null) {
       setState(() {
-        _selectedImage =
-            File(pickedFile.path); // Store the picked file as a File
-        _selectedImages
-            .add(pickedFile.path); // Add the file path (String) to the list
+        _selectedImage = File(pickedFile.path);
       });
+      await uploadImage(); // 👈 Directly call upload after selection
     }
   }
 
   Future<void> updateServices() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                updateServices();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
     final String apiUrl = 'https://www.savieshclub.com/restapi/vendor/editService.php';
@@ -201,36 +285,30 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       return {
         "type": "image",
         "url": imageUrl,
-        "thumbnail": imageUrl, // Replace if you have real thumbnails
+        "thumbnail": imageUrl,
       };
     }).toList();
 
     String firstImageUrl = mediaList.isNotEmpty ? mediaList[0]["url"] ?? "" : "";
-    String stockStatus = '';
-    if(_selectedStockStatus == "Active")
-      {
-        stockStatus = 'yes';
-      }else{
-      stockStatus= 'no';
-    }
-    print('firstImageUrl:$firstImageUrl');
+    String stockStatus = _selectedStockStatus == "Active" ? 'yes' : 'no';
+
     final Map<String, dynamic> requestData = {
-      "id": widget.serviceId, // Remove this line if inserting a new service // Replace with actual shop ID
-      "vendorid": vendorId, // Replace with actual vendor ID
+      if (widget.serviceId != null && widget.serviceId != 0) "id": widget.serviceId,
+      "vendorid": vendorId,
       "servicename": _serviceNameController.text,
       "r_price": double.tryParse(_RpriceController.text) ?? 0.0,
       "d_price": double.tryParse(_SpriceController.text) ?? 0.0,
       "quantity": _stockNumbController.text,
       "content1": _servicesubController.text,
       "content2": _serviceContentController.text,
-      "image": firstImageUrl, // You can omit or keep it blank if using `media`
+      "image": firstImageUrl,
       "category": _selectedCategory,
       "status": stockStatus,
       "subcategory": _selectedSubcategory,
       "servcategory": _selectedCategory,
       "location": _selectedLocation,
-      "catid": _categoryId, // Replace with selected cat ID
-      "subcatid": _subcategoryId, // Replace with selected subcat ID
+      "catid": _categoryId,
+      "subcatid": _subcategoryId,
       "groupId": _selectedGroup,
       "groupName": _selectedGroupName,
       "hasattributes": _hasAttributes,
@@ -238,51 +316,8 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       "attributes": _attributes,
     };
 
-    print("Request Body (updateService): ${json.encode(requestData)}");
-
-    setState(() {
-      isLoading = true;
-    });
-
-    try {
-      final response = await http.post( // Use POST for insert or update
-        Uri.parse(apiUrl),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-cache',
-          'Pragma': 'no-cache',
-          'Expires': '0',
-        },
-        body: json.encode(requestData),
-      );
-
-      print('Response Status Code: ${response.statusCode}');
-      print('Response Body: ${response.body}');
-
-      if (response.statusCode == 200) {
-        _showDialog(
-          context,
-          title: 'Success',
-          content: 'Service added successfully',
-          onOkay: () {
-            Navigator.of(context).pop(true); // Pop with true to return to previous screen
-          },
-        );
-
-      } else {
-        print('Failed to save service. Status Code: ${response.statusCode}');
-      }
-    } catch (error) {
-      print('Error saving service: $error');
-    } finally {
-      setState(() {
-        isLoading = false;
-      });
-    }
-  }
-
-  Future<void> fetchServiceData() async {
-    const String apiUrl = 'https://www.savieshclub.com/restapi/vendor/getServiceById.php';
+    print("\n📤 Submitting Service Data...");
+    print("📝 Request Body (updateServices): ${json.encode(requestData)}\n");
 
     setState(() {
       isLoading = true;
@@ -297,20 +332,87 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           'Pragma': 'no-cache',
           'Expires': '0',
         },
-        body: json.encode({
-          'serviceid': widget.serviceId, // 👈 body added here
-        }),
+        body: json.encode(requestData),
       );
 
+      print('✅ Response Status Code: ${response.statusCode}');
+      print('📦 Response Body: ${response.body}');
+
       if (response.statusCode == 200) {
+        _showDialog(
+          context,
+          title: 'Success',
+          content: widget.serviceId != null && widget.serviceId != 0
+              ? 'Service updated successfully'
+              : 'Service added successfully',
+          onOkay: () {
+            Navigator.of(context).pop(true);
+          },
+        );
+      } else {
+        print('❌ Failed to save service. Status Code: ${response.statusCode}');
+      }
+    } catch (error) {
+      print('❗ Error saving service: $error');
+    } finally {
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<void> fetchServiceData() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                fetchServiceData();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    final String apiUrl =
+        'https://www.savieshclub.com/restapi/vendor/getServiceById.php?serviceid=${widget.serviceId}';
+
+    print('🟢 Fetching service data...');
+    print('➡️ Request URL: $apiUrl');
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      final response = await http.get(
+        Uri.parse(apiUrl),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
+
+      print('⬅️ Response Status Code: ${response.statusCode}');
+      print('📦 Response Body Service: ${response.body}');
+
+      if (response.statusCode == 200) {
+        final parsedData = json.decode(response.body);
+
         setState(() {
-          serviceData = json.decode(response.body);
+          serviceData = parsedData;
         });
 
-        print("API Response: ${response.body}");
-
-        if (serviceData != null) {
-          var service = serviceData!['data'];
+        if (serviceData != null && serviceData!['data'] != null) {
+          final service = serviceData!['data'];
 
           _serviceNameController.text = service['servicename'] ?? '';
           _servicesubController.text = service['content1'] ?? '';
@@ -318,20 +420,22 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           _categoryController.text = service['category'] ?? '';
           _subcategoryController.text = service['subcategory'] ?? '';
           _statusController.text = service['status'] ?? '';
+          _selectedGroup = service['groupId'].toString();
           _selectedLocation = service['location'] ?? '';
-          _RpriceController.text = service['r_price'].toString();
-          _SpriceController.text = service['d_price'].toString();
+          _RpriceController.text = service['r_price']?.toString() ?? '';
+          _SpriceController.text = service['d_price']?.toString() ?? '';
           _servicecategoryController.text = service['servcategory'] ?? '';
-          _stockNumbController.text = service['quantity'].toString();
+          _stockNumbController.text = service['quantity']?.toString() ?? '';
 
-          // Handle media
+          // Handle media (uploaded images)
           if (service['media'] != null && service['media'].isNotEmpty) {
             setState(() {
               uploadedImageUrls = List<String>.from(
                 service['media'].map((media) => media['media_url'].toString()),
               );
             });
-            print("Service Image URLs: $uploadedImageUrls");
+
+            print("🖼️ Uploaded Image URLs: $uploadedImageUrls");
           }
 
           // Handle attributes
@@ -359,13 +463,13 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           isLoading = false;
         });
       } else {
-        print('Failed to load service data. Status Code: ${response.statusCode}');
+        print('❌ Failed to load service data. Status Code: ${response.statusCode}');
         setState(() {
           isLoading = false;
         });
       }
     } catch (error) {
-      print('Error fetching service data: $error');
+      print('❗ Error fetching service data: $error');
       setState(() {
         isLoading = false;
       });
@@ -420,21 +524,37 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
 
 
   Future<void> uploadImage() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                uploadImage();       // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (_selectedImage == null) return;
 
-    setState(() => isUploading = true); // ✅ Only for image uploading
+    setState(() => isUploading = true);
     try {
       int originalSize = _selectedImage!.lengthSync();
       print("Original Image Size: ${originalSize / 1024} KB");
 
-      File compressedFile =
-      await ImageCompressor.compressImage(_selectedImage!);
+      File compressedFile = await ImageCompressor.compressImage(_selectedImage!);
 
       int compressedSize = compressedFile.lengthSync();
       print("Compressed Image Size: ${compressedSize / 1024} KB");
 
       var uri = Uri.parse('https://www.savieshclub.com/restapi/vendor/image.php');
-
       var request = http.MultipartRequest('POST', uri)
         ..fields['folder'] = 'uploads'
         ..files.add(await http.MultipartFile.fromPath('image', compressedFile.path));
@@ -445,15 +565,19 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
 
       if (data['status'] == 'success') {
         String imageUrl = data['data']['url'];
-        uploadedImageUrls.add(imageUrl);
-        print("uploadedImageUrls: $uploadedImageUrls");
+        setState(() {
+          uploadedImageUrls.add(imageUrl); // ✅ Add only uploaded URL
+        });
       } else {
         print("Failed to upload image: ${data['message']}");
       }
     } catch (e) {
       print('Error uploading image: $e');
     } finally {
-      setState(() => isUploading = false); // ✅ Stop loader only after upload
+      setState(() {
+        isUploading = false;
+        _selectedImage = null; // ✅ Clear temp image
+      });
     }
   }
 
@@ -542,6 +666,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       },
     );
   }
+
   void _openImageViewer(int startIndex, VoidCallback onImagesChanged) {
     final PageController _pageController = PageController(initialPage: startIndex);
     int currentPage = startIndex;
@@ -670,6 +795,130 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
     );
   }
 
+  void _openUploadedImageViewer(int startIndex, VoidCallback onDelete) {
+    final PageController _pageController = PageController(initialPage: startIndex);
+    int currentPage = startIndex;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return Dialog(
+              backgroundColor: Colors.black,
+              insetPadding: EdgeInsets.zero,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 400,
+                    width: double.infinity,
+                    child: Stack(
+                      children: [
+                        PageView.builder(
+                          controller: _pageController,
+                          onPageChanged: (index) {
+                            setState(() {
+                              currentPage = index;
+                            });
+                          },
+                          itemCount: uploadedImageUrls.length,
+                          itemBuilder: (context, index) {
+                            final imageUrl = uploadedImageUrls[index];
+                            return Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppColors.yellowHead),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.5),
+                                    blurRadius: 8,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: Image.network(imageUrl, fit: BoxFit.contain),
+                              ),
+                            );
+                          },
+                        ),
+
+                        Positioned(
+                          top: 15,
+                          right: 15,
+                          child: GestureDetector(
+                            onTap: () {
+                              if (uploadedImageUrls.isNotEmpty) {
+                                uploadedImageUrls.removeAt(currentPage);
+                                onDelete(); // 🔥 notify parent to rebuild
+                                setState(() {}); // update dialog
+
+                                if (uploadedImageUrls.isEmpty) {
+                                  Navigator.pop(context);
+                                } else {
+                                  if (currentPage >= uploadedImageUrls.length) {
+                                    currentPage = uploadedImageUrls.length - 1;
+                                    _pageController.jumpToPage(currentPage);
+                                  }
+                                }
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: const BoxDecoration(
+                                color: Colors.black,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(Icons.delete, color: AppColors.yellowHead, size: 24),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(uploadedImageUrls.length, (index) {
+                      bool isActive = index == currentPage;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 300),
+                        margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                        width: isActive ? 10 : 6,
+                        height: isActive ? 10 : 6,
+                        decoration: BoxDecoration(
+                          color: isActive ? AppColors.yellowHead : Colors.grey,
+                          shape: BoxShape.circle,
+                        ),
+                      );
+                    }),
+                  ),
+
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text(
+                      'Close',
+                      style: TextStyle(
+                        color: Color(0xFFFEEB89),
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
 
 
   @override
@@ -733,12 +982,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                   : 32,
             ),
             child: GestureDetector(
-              onTap: _isButtonDisabled
+              onTap: (_isButtonDisabled || isUploading)
                   ? null
                   : () async {
                 setState(() {
                   _isButtonDisabled = true;
-                  isLoading = true; // 👈 Show loader
+                  isLoading = true;
                 });
 
                 try {
@@ -750,18 +999,25 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                     return;
                   }
 
-                  await updateServices(); // ✅ Always call this function only
+                  if (widget.serviceId != null && widget.serviceId != 0) {
+                    print('🟢 Performing UPDATE for service ID: ${widget.serviceId}');
+                  } else {
+                    print('🟢 Performing ADD NEW service');
+                  }
 
+                  await updateServices();
+                  print('✅ Service data submitted successfully');
                 } catch (e) {
-                  print('Error: $e');
+                  print('❌ Error during service submission: $e');
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                        content: Text('An error occurred. Please try again.')),
+                      content: Text('An error occurred. Please try again.'),
+                    ),
                   );
                 } finally {
                   setState(() {
                     _isButtonDisabled = false;
-                    isLoading = false; // 👈 Hide loader
+                    isLoading = false;
                   });
                 }
               },
@@ -770,7 +1026,11 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(36),
-                  gradient: const LinearGradient(
+                  gradient: (_isButtonDisabled || isUploading)
+                      ? const LinearGradient(
+                    colors: [Colors.grey, Colors.grey],
+                  )
+                      : const LinearGradient(
                     colors: [
                       Color(0xFFB27B2B),
                       Color(0xFFFFEC8A),
@@ -778,9 +1038,11 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                     ],
                   ),
                 ),
-                child:  FittedBox(
+                child: FittedBox(
                   child: Text(
-                    widget.serviceId != null ? 'Update Service' : 'Add Service',
+                    widget.serviceId != null && widget.serviceId != 0
+                        ? 'Update Service'
+                        : 'Add Service',
                     style: const TextStyle(
                       color: Color(0xFF545454),
                       fontSize: 16,
@@ -792,7 +1054,6 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
               ),
             ),
           ),
-
         ),
 
         if (isLoading)
@@ -918,60 +1179,92 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            ..._selectedImages.asMap().entries.map((entry) {
+                            // Uploaded API images
+                            ...uploadedImageUrls.asMap().entries.map((entry) {
                               int index = entry.key;
-                              String imagePath = entry.value;
+                              String url = entry.value;
 
                               if (index < 3) {
                                 return Padding(
                                   padding: const EdgeInsets.only(right: 6.0),
                                   child: GestureDetector(
                                     onTap: () {
-                                      _openImageViewer(index, () {
-                                        setState(() {});
+                                      _openUploadedImageViewer(index, () {
+                                        setState(() {}); // ✅ Refresh the main UI
                                       });
                                     },
-                                    child: _buildImageThumbnail(imagePath),
+
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Image.network(
+                                        url,
+                                        width: 50,
+                                        height: 50,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image),
+                                      ),
+                                    ),
                                   ),
                                 );
-                              } else if (index == 3) {
-                                int remaining = _selectedImages.length - 3;
+                              }
+
+                              else if (index == 3) {
+                                int remaining = uploadedImageUrls.length - 3;
                                 return Padding(
                                   padding: const EdgeInsets.only(right: 6.0),
-                                  child: GestureDetector(
-                                    onTap: () {
-                                      _openImageViewer(3, () {
-                                        setState(() {});
-                                      });
-                                    },
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      children: [
-                                        _buildImageThumbnail(imagePath),
-                                        Container(
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.network(
+                                          url,
                                           width: 50,
                                           height: 50,
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withOpacity(0.5),
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: Text(
-                                            '+$remaining',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold,
-                                            ),
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 50,
+                                        height: 50,
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withOpacity(0.5),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          '+$remaining',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
                                 );
                               } else {
                                 return const SizedBox.shrink();
                               }
+                            }).toList(),
+
+                            // Newly selected images
+                            ..._selectedImages.asMap().entries.map((entry) {
+                              int index = entry.key;
+                              String imagePath = entry.value;
+
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6.0),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    _openImageViewer(index, () {
+                                      setState(() {});
+                                    });
+                                  },
+                                  child: _buildImageThumbnail(imagePath),
+                                ),
+                              );
                             }).toList(),
 
                             // Upload button
@@ -1024,7 +1317,6 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                     ),
                   ),
                 ),
-
             ],
           ),
         ),
@@ -1035,14 +1327,46 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           child: TextField(
             controller: _serviceNameController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
-            decoration: InputDecoration(hintText: 'Enter Service Name',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
+            decoration: InputDecoration(
+              labelText: 'Enter Service Name', // ✅ Changed from hintText
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              isCollapsed: false,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '', // Optional
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "", // Optional
+            ),
           ),
         ),
+
 
         SizedBox(height: 16),
 
@@ -1051,14 +1375,45 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           child: TextField(
             controller: _servicesubController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
-            decoration: InputDecoration(hintText: 'Enter Service subheading',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
+            decoration: InputDecoration(
+              labelText: 'Enter Service subheading', // ✅ Changed from hintText
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
+            ),
           ),
         ),
+
 
         SizedBox(height: 16),
         buildThemedContainer(
@@ -1066,17 +1421,48 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           child: TextField(
             controller: _serviceContentController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
-            decoration: InputDecoration(hintText: 'Enter services Content',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
+            decoration: InputDecoration(
+              labelText: 'Enter services Content', // ✅ Changed from hintText
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "",
+            ),
             maxLines: null,
             expands: true,
-
           ),
         ),
+
+
         SizedBox(height: 16),
 
 
@@ -1086,15 +1472,45 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
               flex: 3,
               child: buildThemedContainer(
                 child: TextField(
-                  controller: _SpriceController,
+                  controller: _RpriceController,
+                  keyboardType: TextInputType.number,
                   style: TextStyle(
-                    color: Colors.grey[700],
+                    color: Colors.grey[500],
                     fontSize: 14,
                     fontFamily: 'Urbanist',
                     fontWeight: FontWeight.w500,
                   ),
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(hintText: 'Enter Regular Price',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
+                  decoration: InputDecoration(
+                    labelText: 'Enter MRP Price',
+                    labelStyle: TextStyle(
+                      color: Colors.grey[500],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                    floatingLabelBehavior: FloatingLabelBehavior.auto,
+                    border: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                    hintText: '',
+                    hintStyle: TextStyle(
+                      color: Colors.grey[500],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w400,
+                    ),
+                    counterText: "",
+                  ),
                 ),
               ),
             ),
@@ -1103,15 +1519,45 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
               flex: 3,
               child: buildThemedContainer(
                 child: TextField(
-                  controller: _RpriceController,
+                  controller: _SpriceController,
+                  keyboardType: TextInputType.number,
                   style: TextStyle(
-                    color: Colors.grey[700],
+                    color: Colors.grey[500],
                     fontSize: 14,
                     fontFamily: 'Urbanist',
                     fontWeight: FontWeight.w500,
                   ),
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(hintText: 'Enter Sale Price',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
+                  decoration: InputDecoration(
+                    labelText: 'Enter Sale Price',
+                    labelStyle: TextStyle(
+                      color: Colors.grey[500],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w500,
+                    ),
+                    floatingLabelBehavior: FloatingLabelBehavior.auto,
+                    border: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                    hintText: '',
+                    hintStyle: TextStyle(
+                      color: Colors.grey[500],
+                      fontSize: 14,
+                      fontFamily: 'Urbanist',
+                      fontWeight: FontWeight.w400,
+                    ),
+                    counterText: "",
+                  ),
                 ),
               ),
             ),
@@ -1125,13 +1571,13 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
             child: DropdownButton<String>(
               value: _selectedCategory,
               style: TextStyle(
-                color: Colors.grey[700],
+                color: Colors.grey[500],
                 fontSize: 14,
                 fontFamily: 'Urbanist',
                 fontWeight: FontWeight.w500,
               ),
-              iconEnabledColor: Colors.grey[700], // 👈 Enabled icon color
-              iconDisabledColor: Colors.grey[700], // 👈 Disabled icon color
+              iconEnabledColor: Colors.grey[500], // 👈 Enabled icon color
+              iconDisabledColor: Colors.grey[500], // 👈 Disabled icon color
               items: _selectedCategory != null
                   ? [
                 DropdownMenuItem<String>(
@@ -1139,7 +1585,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                   child: Text(
                     _selectedCategory!,
                     style: TextStyle(
-                      color: Colors.grey[700],
+                      color: Colors.grey[500],
                       fontSize: 14,
                       fontFamily: 'Urbanist',
                       fontWeight: FontWeight.w500,
@@ -1152,7 +1598,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
               hint: Text(
                 'Category',
                 style: TextStyle(
-                  color: Colors.grey[700],
+                  color: Colors.grey[500],
                   fontSize: 14,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
@@ -1168,13 +1614,13 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
             child: DropdownButton<String>(
               value: _selectedSubcategory,
               style: TextStyle(
-                color: Colors.grey[700],
+                color: Colors.grey[500],
                 fontSize: 14,
                 fontFamily: 'Urbanist',
                 fontWeight: FontWeight.w500,
               ),
-              iconEnabledColor: Colors.grey[700], // 👈 Enabled icon color
-              iconDisabledColor: Colors.grey[700], // 👈 Disabled icon color
+              iconEnabledColor: Colors.grey[500], // 👈 Enabled icon color
+              iconDisabledColor: Colors.grey[500], // 👈 Disabled icon color
               items: _selectedSubcategory != null
                   ? [
                 DropdownMenuItem<String>(
@@ -1182,7 +1628,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                   child: Text(
                     _selectedSubcategory!,
                     style: TextStyle(
-                      color: Colors.grey[700],
+                      color: Colors.grey[500],
                       fontSize: 14,
                       fontFamily: 'Urbanist',
                       fontWeight: FontWeight.w500,
@@ -1195,7 +1641,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
               hint: Text(
                 'Subcategory',
                 style: TextStyle(
-                  color: Colors.grey[700],
+                  color: Colors.grey[500],
                   fontSize: 14,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
@@ -1225,7 +1671,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                   searchFieldProps: TextFieldProps(
                     cursorColor: AppColors.yellowHead,
                     style: TextStyle(
-                      color: Colors.grey[700],
+                      color: Colors.grey[500],
                       fontFamily: 'Urbanist',
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
@@ -1235,12 +1681,12 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                       fillColor: Theme.of(context).colorScheme.primary.withOpacity(0.1),
                       hintText: "Search Group",
                       hintStyle: TextStyle(
-                        color: Colors.grey[600],
+                        color: Colors.grey[500],
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w400,
                       ),
-                      prefixIcon: Icon(Icons.search, color: Colors.grey[600]),
+                      prefixIcon: Icon(Icons.search, color: Colors.grey[500]),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide: BorderSide(color: AppColors.yellowHead),
@@ -1310,7 +1756,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                     return Text(
                       sel['groupName'],
                       style: TextStyle(
-                        color: Colors.grey[700],
+                        color: Colors.grey[500],
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w500,
@@ -1322,7 +1768,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                     text: TextSpan(
                       text: 'Select Group ',
                       style: TextStyle(
-                        color: Colors.grey[700],
+                        color: Colors.grey[500],
                         fontSize: 14,
                         fontFamily: 'Urbanist',
                         fontWeight: FontWeight.w500,
@@ -1364,7 +1810,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
               Text(
                 'Stock Status',
                 style: TextStyle(
-                  color: Colors.grey[700],
+                  color: Colors.grey[500],
                   fontSize: 14,
                   fontFamily: 'Urbanist',
                   fontWeight: FontWeight.w500,
@@ -1384,7 +1830,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                   hint: Text(
                     'In Stock or Not',
                     style: TextStyle(
-                      color: Colors.grey[700],
+                      color: Colors.grey[500],
                       fontSize: 16,
                       fontFamily: 'Urbanist',
                       fontWeight: FontWeight.w500,
@@ -1400,7 +1846,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                       return Text(
                         value,
                         style: TextStyle(
-                          color: Colors.grey[700],
+                          color: Colors.grey[500],
                           fontSize: 16,
                           fontFamily: 'Urbanist',
                           fontWeight: FontWeight.w500,
@@ -1437,15 +1883,47 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
           child: TextField(
             controller: _stockNumbController,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Colors.grey[500],
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
             ),
-            decoration: InputDecoration(hintText: 'Quantity',border: InputBorder.none,contentPadding: EdgeInsets.symmetric(vertical: 16),),
+            decoration: InputDecoration(
+              labelText: 'Quantity',
+              labelStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w500,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.auto,
+              border: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.transparent),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+              hintText: '',
+              hintStyle: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 14,
+                fontFamily: 'Urbanist',
+                fontWeight: FontWeight.w400,
+              ),
+              counterText: "", // Optional: hide counter
+            ),
             maxLines: 1,
           ),
         ),
+
+
         SizedBox(height: 16),
         buildThemedContainer(
           child: DropdownButtonFormField<String>(
@@ -1454,7 +1932,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
             isExpanded: true,
             decoration: const InputDecoration.collapsed(hintText: ''),
             style:  TextStyle(
-              color: Colors.grey[700], // Will be overridden by selectedItemBuilder
+              color: Colors.grey[500], // Will be overridden by selectedItemBuilder
               fontSize: 14,
               fontFamily: 'Urbanist',
               fontWeight: FontWeight.w500,
@@ -1462,7 +1940,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
             hint:  Text(
               'Select Location',
               style: TextStyle(
-                color: Colors.grey[700],
+                color: Colors.grey[500],
                 fontSize: 14,
                 fontFamily: 'Urbanist',
                 fontWeight: FontWeight.w500,
@@ -1480,7 +1958,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                 return Text(
                   value,
                   style: TextStyle(
-                    color: Colors.grey[700], // Same as Stock Status
+                    color: Colors.grey[500], // Same as Stock Status
                     fontSize: 16,
                     fontFamily: 'Urbanist',
                     fontWeight: FontWeight.w500,
@@ -1532,55 +2010,166 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    /// ATTRIBUTE NAME FIELD
                     Row(
                       children: [
                         Expanded(
                           child: buildThemedContainer(
-                            child: TextField(
-                              controller: TextEditingController(text: attr['name']),
-                              onChanged: (val) => attr['name'] = val,
-                              style: TextStyle(
-                                color: Colors.grey[700],
-                                fontSize: 14,
-                                fontFamily: 'Urbanist',
-                                fontWeight: FontWeight.w500,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Name',
-                                border: InputBorder.none,
-                                contentPadding:
-                                EdgeInsets.symmetric(vertical: 16),
-                              ),
+                            height: 90,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TextField(
+                                  controller: TextEditingController(text: attr['name']),
+                                  onChanged: (val) {
+                                    attr['name'] = val;
+                                    attr['keyError'] = null;
+                                  },
+                                  style: TextStyle(
+                                    color: Colors.grey[500],
+                                    fontSize: 14,
+                                    fontFamily: 'Urbanist',
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  decoration: InputDecoration(
+                                    label: RichText(
+                                      text: TextSpan(
+                                        text: 'Attribute Name ',
+                                        style: TextStyle(
+                                          color: Colors.grey[500],
+                                          fontSize: 14,
+                                          fontFamily: 'Urbanist',
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                        children: const [
+                                          TextSpan(
+                                            text: '*',
+                                            style: TextStyle(
+                                              color: Colors.red,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                    border: OutlineInputBorder(
+                                      borderSide: BorderSide.none,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderSide: BorderSide.none,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderSide: BorderSide.none,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                                    counterText: "",
+                                  ),
+                                ),
+                                if (attr['keyError'] != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 4.0, top: 4),
+                                    child: Text(
+                                      attr['keyError'],
+                                      style: TextStyle(
+                                        color: Colors.red,
+                                        fontSize: 12,
+                                        fontFamily: 'Urbanist',
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),
                       ],
                     ),
+
                     SizedBox(height: 16),
+
+                    /// VALUE FIELD
                     Row(
                       children: [
                         Expanded(
                           child: buildThemedContainer(
-                            child: TextField(
-                              controller: TextEditingController(text: attr['value']),
-                              onChanged: (val) => attr['value'] = val,
-                              style: TextStyle(
-                                color: Colors.grey[700],
-                                fontSize: 14,
-                                fontFamily: 'Urbanist',
-                                fontWeight: FontWeight.w500,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Value',
-                                border: InputBorder.none,
-                                contentPadding:
-                                EdgeInsets.symmetric(vertical: 16),
-                              ),
+                            height: 90,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TextField(
+                                  controller: TextEditingController(text: attr['value']),
+                                  onChanged: (val) => attr['value'] = val,
+                                  style: TextStyle(
+                                    color: Colors.grey[500],
+                                    fontSize: 14,
+                                    fontFamily: 'Urbanist',
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  decoration: InputDecoration(
+                                    label: RichText(
+                                      text: TextSpan(
+                                        text: 'Value ',
+                                        style: TextStyle(
+                                          color: Colors.grey[500],
+                                          fontSize: 14,
+                                          fontFamily: 'Urbanist',
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                        children: const [
+                                          TextSpan(
+                                            text: '*',
+                                            style: TextStyle(
+                                              color: Colors.red,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                    border: OutlineInputBorder(
+                                      borderSide: BorderSide(color: Colors.transparent),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderSide: BorderSide(color: Colors.transparent),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderSide: BorderSide(color: Colors.transparent),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                                    hintText: '',
+                                    counterText: "",
+                                  ),
+                                ),
+                                if (attr['valueError'] != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 4.0, top: 4),
+                                    child: Text(
+                                      attr['valueError'],
+                                      style: const TextStyle(
+                                        color: Colors.red,
+                                        fontSize: 12,
+                                        fontFamily: 'Urbanist',
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),
                       ],
                     ),
+
                     SizedBox(height: 16),
                     Row(
                       children: [
@@ -1591,16 +2180,35 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                               onChanged: (val) => attr['price'] = val,
                               keyboardType: TextInputType.number,
                               style: TextStyle(
-                                color: Colors.grey[700],
+                                color: Colors.grey[500],
                                 fontSize: 14,
                                 fontFamily: 'Urbanist',
                                 fontWeight: FontWeight.w500,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'Price',
-                                border: InputBorder.none,
-                                contentPadding:
-                                EdgeInsets.symmetric(vertical: 16),
+                                labelText: 'Additional Price',
+                                labelStyle: TextStyle(
+                                  color: Colors.grey[500],
+                                  fontSize: 14,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                border: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                                hintText: '',
+                                counterText: "",
                               ),
                             ),
                           ),
@@ -1617,16 +2225,35 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                               onChanged: (val) => attr['unit'] = val,
                               keyboardType: TextInputType.number,
                               style: TextStyle(
-                                color: Colors.grey[700],
+                                color: Colors.grey[500],
                                 fontSize: 14,
                                 fontFamily: 'Urbanist',
                                 fontWeight: FontWeight.w500,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'Stock',
-                                border: InputBorder.none,
-                                contentPadding:
-                                EdgeInsets.symmetric(vertical: 16),
+                                labelText: 'Stock',
+                                labelStyle: TextStyle(
+                                  color: Colors.grey[500],
+                                  fontSize: 14,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                border: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                                hintText: '',
+                                counterText: "",
                               ),
                             ),
                           ),
@@ -1642,22 +2269,42 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                               controller: TextEditingController(text: attr['description']),
                               onChanged: (val) => attr['description'] = val,
                               style: TextStyle(
-                                color: Colors.grey[700],
+                                color: Colors.grey[500],
                                 fontSize: 14,
                                 fontFamily: 'Urbanist',
                                 fontWeight: FontWeight.w500,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'Description',
-                                border: InputBorder.none,
-                                contentPadding:
-                                EdgeInsets.symmetric(vertical: 16),
+                                labelText: 'Description',
+                                labelStyle: TextStyle(
+                                  color: Colors.grey[500],
+                                  fontSize: 14,
+                                  fontFamily: 'Urbanist',
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                floatingLabelBehavior: FloatingLabelBehavior.auto,
+                                border: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.transparent),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+                                hintText: '',
+                                counterText: "",
                               ),
                             ),
                           ),
                         ),
                       ],
                     ),
+
                     SizedBox(height: 16),
                     Align(
                       alignment: Alignment.centerRight,
@@ -1755,10 +2402,10 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
                         _attributes.add(_createEmptyAttribute());
                       });
                     },
-                    icon: Icon(Icons.add, color: Colors.grey[700]),
+                    icon: Icon(Icons.add, color: Color(0xFF545454)),
                     label: Text(
                       "Add Attribute",
-                      style: TextStyle(color: Colors.grey[700]),
+                      style: TextStyle(color: Color(0xFF545454)),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.transparent,
@@ -1778,6 +2425,7 @@ class _ProductsScreenState extends State<AddServicesScreen> with SingleTickerPro
       ],
     );
   }
+
   Map<String, dynamic> _createEmptyAttribute() {
     return {
       'name': '',

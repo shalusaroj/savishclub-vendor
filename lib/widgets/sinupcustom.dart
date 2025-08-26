@@ -67,7 +67,7 @@ class Sinupcustom extends StatelessWidget {
             child: CircularProgressIndicator(
               strokeWidth: 2,
               valueColor:
-              AlwaysStoppedAnimation<Color>(Color(0xFF999999)),
+              AlwaysStoppedAnimation<Color>(AppColors.yellowHead),
             ),
           ),
         )

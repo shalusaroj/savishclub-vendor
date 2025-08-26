@@ -7,10 +7,12 @@ import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../viewmodel/Auth_view_model.dart';
+import '../../../widgets/NoInternetScreen.dart';
 import '../../../widgets/coloors.dart';
 import '../../../widgets/header_container.dart';
 import '../../../widgets/login_form_card.dart';
 import '../dashbord.dart';
+import '../helper/hasInternetConnection.dart';
 
 class AuthLoginScreen extends StatefulWidget {
   const AuthLoginScreen({super.key});
@@ -37,11 +39,28 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
   }
 
   Future<void> _callLoginAPI(String email, String password) async {
+    if (!await hasInternetConnection()) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoInternetScreen(
+            onRetry: () {
+              Navigator.pop(context); // Close the no internet screen
+              _callLoginAPI(email, password); // Retry login
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
     try {
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (_) => const Center(child: CircularProgressIndicator()),
+        builder: (_) => const Center(
+          child: CircularProgressIndicator(color: AppColors.yellowHead),
+        ),
       );
 
       String? fcmToken = await FirebaseMessaging.instance.getToken();
@@ -83,7 +102,8 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
       }
     } catch (e) {
       print('Login error: $e');
-      _showGradientErrorDialog(context, 'Something went wrong. Please check your connection and try again');
+      _showGradientErrorDialog(
+          context, 'Something went wrong. Please check your connection and try again');
     }
   }
 

@@ -5,6 +5,7 @@ class LanguageOptionWidget extends StatelessWidget {
   final Map<String, String> languageDetails;
   final bool isSelected;
   final VoidCallback onTap;
+  final IconData icon;
 
   const LanguageOptionWidget({
     Key? key,
@@ -12,6 +13,7 @@ class LanguageOptionWidget extends StatelessWidget {
     required this.languageDetails,
     required this.isSelected,
     required this.onTap,
+    required this.icon,
   }) : super(key: key);
 
   @override
@@ -23,9 +25,12 @@ class LanguageOptionWidget extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
         decoration: BoxDecoration(
           border: Border.all(
-            color: isSelected ? Colors.black : Colors.grey,
+            color: isSelected
+                ? const Color(0xFFFFEC8A)
+                : const Color(0xFF3A3A3C),
+            width: 1.5,
           ),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
@@ -33,6 +38,7 @@ class LanguageOptionWidget extends StatelessWidget {
               value: languageCode,
               groupValue: isSelected ? languageCode : null,
               onChanged: (_) => onTap(),
+              activeColor: const Color(0xFFFFEC8A),
             ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -42,6 +48,7 @@ class LanguageOptionWidget extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
+                    color: Colors.white,
                   ),
                 ),
                 Text(
@@ -51,7 +58,7 @@ class LanguageOptionWidget extends StatelessWidget {
               ],
             ),
             const Spacer(),
-            const Icon(Icons.language),
+            Icon(icon, color: Color(0xFFFFEC8A)), // Orange color
           ],
         ),
       ),

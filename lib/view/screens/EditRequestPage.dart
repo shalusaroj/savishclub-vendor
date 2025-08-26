@@ -8,10 +8,12 @@ import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../widgets/DottedBorderPainter.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import 'content_center.dart';
 import 'dashbord.dart';
+import 'helper/hasInternetConnection.dart';
 
 class EditRequestPage extends StatefulWidget {
   const EditRequestPage({super.key});
@@ -342,6 +344,24 @@ class _EditRequestPageState extends State<EditRequestPage> {
   }
 
   Future<void> _submitRequest() async {
+    // 🔌 Check internet connection first
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                _submitRequest();       // Retry submit
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (!_formKey.currentState!.validate()) return;
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -495,7 +515,6 @@ class _EditRequestPageState extends State<EditRequestPage> {
     );
   }
 
-
   Future<bool> _onWillPop() async {
     Navigator.pushAndRemoveUntil(
       context,
@@ -504,9 +523,6 @@ class _EditRequestPageState extends State<EditRequestPage> {
     );
     return false; // Prevent default pop
   }
-
-
-
 
   @override
   void dispose() {

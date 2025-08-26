@@ -5,6 +5,7 @@ import 'package:savishclub_vendor/widgets/coloors.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import 'Edit_shop_profile.dart';
 import 'package:carousel_slider/carousel_slider.dart';
@@ -12,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_html/flutter_html.dart';
 
 import 'dashbord.dart';
+import 'helper/hasInternetConnection.dart';
 
 class ShopProfileScreen extends StatefulWidget {
   const ShopProfileScreen({Key? key}) : super(key: key);
@@ -41,6 +43,25 @@ class _AddressScreenState extends State<ShopProfileScreen> {
   }
 
   Future<void> fetchVendorDetails() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                fetchVendorDetails();             // Retry fetching data
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+
     setState(() {
       isLoading = true;
     });

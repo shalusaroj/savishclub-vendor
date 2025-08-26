@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_draggable_gridview/constants/colors.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/create_query_button.dart';
 import '../../widgets/financial_support_listview.dart';
 import 'dashbord.dart';
+import 'helper/hasInternetConnection.dart';
 
 class FinancialSupportScreenList extends StatefulWidget {
   @override
@@ -45,7 +48,24 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
     super.dispose();
   }
 
-  Future<void> fetchQueries({int page = 1}) async {
+  Future<void> fetchQueries({int page = 1, bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no-internet screen
+                fetchQueries(page: page); // Retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (page == 1) {
       setState(() {
         isLoading = true;
@@ -176,7 +196,7 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
               const SizedBox(height: 16),
               Expanded(
                 child: isLoading
-                    ? const Center(child: CircularProgressIndicator())
+                    ?  Center(child: CircularProgressIndicator(color: Color(0xFFFEEB89),))
                     : error != null
                     ? Center(
                   child: Text(
@@ -241,7 +261,7 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
                               BorderRadius.circular(10),
                             ),
                             child:
-                            const CircularProgressIndicator(),
+                             CircularProgressIndicator(color: Color(0xFFFEEB89)),
                           ),
                         ),
                     ],

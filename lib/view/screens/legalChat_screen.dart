@@ -6,6 +6,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:savishclub_vendor/widgets/coloors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../widgets/NoInternetScreen.dart';
+import 'helper/hasInternetConnection.dart';
+
 class LegalChatScreen extends StatefulWidget {
   final int supportId;
   LegalChatScreen({required this.supportId});
@@ -54,6 +57,23 @@ class _ChatScreenState extends State<LegalChatScreen> {
   }
 
   Future<void> fetchQueryDetails({bool initialLoad = false}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                fetchQueryDetails(initialLoad: initialLoad); // 🔁 retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (initialLoad) {
       currentPage = 1;
       hasMore = true;
@@ -80,8 +100,6 @@ class _ChatScreenState extends State<LegalChatScreen> {
       );
 
       if (response.statusCode == 200) {
-        print("API Response Body: ${response.body}"); // 👈 LOG the response
-
         final data = json.decode(response.body);
         if (currentPage == 1) messages.clear();
 
@@ -129,6 +147,23 @@ class _ChatScreenState extends State<LegalChatScreen> {
   Future<void> sendMessage() async {
     if (isSending) return;
 
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                sendMessage(); // 🔁 retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() => isSending = true);
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -158,7 +193,8 @@ class _ChatScreenState extends State<LegalChatScreen> {
           'Content-Type': 'application/json',
           'Cache-Control': 'no-cache',
           'Pragma': 'no-cache',
-          'Expires': '0',        },
+          'Expires': '0',
+        },
         body: json.encode(requestBody),
       );
 
@@ -192,7 +228,25 @@ class _ChatScreenState extends State<LegalChatScreen> {
   }
 
   Future<void> uploadImage() async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                uploadImage(); // 🔁 retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (_selectedImage == null) return;
+
     setState(() => isLoading = true);
 
     try {
@@ -338,7 +392,7 @@ class _ChatScreenState extends State<LegalChatScreen> {
         child: Column(
           children: [
             if (isLoading)
-              Expanded(child: Center(child: CircularProgressIndicator()))
+              Expanded(child: Center(child: CircularProgressIndicator(color: Color(0xFFFEEB89))))
             else if (error != null)
               Expanded(child: Center(child: Text("Error: $error", style: TextStyle(color: Colors.white))))
             else ...[

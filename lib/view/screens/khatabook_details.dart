@@ -9,8 +9,10 @@ import 'dart:convert';
 
 import 'package:share_plus/share_plus.dart';
 
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
+import 'helper/hasInternetConnection.dart';
 
 class KhataBookDetails extends StatefulWidget {
   final int transactionId;
@@ -42,7 +44,24 @@ class _KhataBookDetailsState extends State<KhataBookDetails> {
     fetchTransactions();
   }
 
-  Future<void> fetchTransactions() async {
+  Future<void> fetchTransactions({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);       // Close NoInternetScreen
+                fetchTransactions();          // Retry the method
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       isLoading = true;
     });
@@ -54,7 +73,8 @@ class _KhataBookDetailsState extends State<KhataBookDetails> {
     print('Requesting URL: $url'); // 🔍 Log the full URL
 
     try {
-      final response = await http.get(url,
+      final response = await http.get(
+        url,
         headers: {
           'Content-Type': 'application/json',
           'Cache-Control': 'no-cache',
@@ -62,6 +82,7 @@ class _KhataBookDetailsState extends State<KhataBookDetails> {
           'Expires': '0',
         },
       );
+
       print('Response Body: ${response.body}'); // Log response body
 
       if (response.statusCode == 200) {
@@ -76,7 +97,7 @@ class _KhataBookDetailsState extends State<KhataBookDetails> {
         throw Exception('Failed to load data');
       }
     } catch (e) {
-      print('Error: $e');
+      print('❌ Error: $e');
       setState(() {
         isLoading = false;
       });

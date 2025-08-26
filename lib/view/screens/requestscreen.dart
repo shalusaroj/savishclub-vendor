@@ -5,9 +5,11 @@ import 'package:savishclub_vendor/view/screens/crossbranding_home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import '../../widgets/InputDecoration.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/sharedContainerDecoration.dart';
+import 'helper/hasInternetConnection.dart';
 
 class CreateRequestScreen extends StatefulWidget {
   @override
@@ -256,7 +258,24 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Future<void> _requestApproval() async {
+  Future<void> _requestApproval({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                _requestApproval(); // 🔁 Retry the request
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       _isLoading = true;
     });
@@ -266,9 +285,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
 
     if (vendorId == null || vendorId.isEmpty) {
       _showError("Vendor ID not found. Please log in again.");
-      setState(() {
-        _isLoading = false;
-      });
+      setState(() => _isLoading = false);
       return;
     }
 
@@ -284,20 +301,16 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
       _discountper = 0.0;
     }
 
-// Optional: Calculate discount percentage from prices only if both are filled
     if (_originalPriceController.text.isNotEmpty && _offerPriceController.text.isNotEmpty) {
       double originalPrice = double.tryParse(_originalPriceController.text) ?? 0.0;
       double offerPrice = double.tryParse(_offerPriceController.text) ?? 0.0;
       if (originalPrice > 0 && offerPrice > 0) {
         double calculatedDiscount = ((originalPrice - offerPrice) / originalPrice) * 100;
-
-        // Only override if coupon type is "Discount Coupon"
         if (_selectedCouponType == 'Discount Coupon') {
           _discountper = calculatedDiscount;
         }
       }
     }
-
 
     final body = jsonEncode({
       "created_by": "vendor",
@@ -316,7 +329,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
       "admin_approval_status": "pending"
     });
 
-    print("Request Body: $body");
+    print("📤 Request Body: $body");
 
     try {
       final response = await http.post(
@@ -325,14 +338,12 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
         body: body,
       );
 
-      print("Response Status Code: ${response.statusCode}");
-      print("Response Body: ${response.body}");
+      print("✅ Response Status Code: ${response.statusCode}");
+      print("📥 Response Body: ${response.body}");
 
       final responseData = jsonDecode(response.body);
 
-      setState(() {
-        _isLoading = false;
-      });
+      setState(() => _isLoading = false);
 
       if (response.statusCode == 200 && responseData['status'] == 'success') {
         _showDialog(
@@ -350,11 +361,9 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
         _showError(responseData['message'] ?? "Something went wrong. Please try again.");
       }
     } catch (error) {
-      setState(() {
-        _isLoading = false;
-      });
+      print("❌ Request Error: $error");
+      setState(() => _isLoading = false);
       _showError("An error occurred. Try again.");
-      print("Request Error: $error");
     }
   }
 

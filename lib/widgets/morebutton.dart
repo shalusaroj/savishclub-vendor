@@ -10,13 +10,13 @@ class MorebuttonWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Theme(
       data: Theme.of(context).copyWith(
-        cardColor: Colors.black, // Black background for popup menu
+        cardColor: Colors.black,
         iconTheme: const IconThemeData(color: Colors.white),
         textTheme: const TextTheme(
-          bodyMedium: TextStyle(color: Colors.white), // Ensures white text
+          bodyMedium: TextStyle(color: Colors.white),
         ),
         popupMenuTheme: PopupMenuThemeData(
-          color: Colors.black, // Apply here too for newer Flutter versions
+          color: Colors.black,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -26,19 +26,19 @@ class MorebuttonWidget extends StatelessWidget {
         onSelected: onSelected,
         offset: const Offset(0, 50),
         tooltip: 'More Options',
-        itemBuilder: (context) => const [
+        itemBuilder: (context) => [
           PopupMenuItem(
             value: 'share_qr',
             child: Text(
               'Share QR & Catalog',
-              style: TextStyle(color: Colors.white), // White text
+              style: TextStyle(color: Colors.white),
             ),
           ),
           PopupMenuItem(
             value: 'export',
             child: Text(
               'Export to PDF',
-              style: TextStyle(color: Colors.white), // White text
+              style: TextStyle(color: Colors.white),
             ),
           ),
         ],

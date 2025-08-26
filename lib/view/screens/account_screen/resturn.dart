@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
+import '../../../widgets/NoInternetScreen.dart';
 import '../../../widgets/backbutton.dart';
+import '../helper/hasInternetConnection.dart';
 
 class ResturnScreen extends StatefulWidget {
   const ResturnScreen({Key? key}) : super(key: key);
@@ -21,6 +23,24 @@ class _TermsScreenState extends State<ResturnScreen> {
   }
 
   Future<void> fetchPrivcyData() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                fetchPrivcyData();             // Retry fetching data
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     const url = 'https://www.savieshclub.com/restapi/return-and-refund-policy.php';
     try {
       print('Fetching return and refund policy data...');
@@ -122,7 +142,7 @@ class _TermsScreenState extends State<ResturnScreen> {
               const SizedBox(height: 40),
               termsContent == null
                   ? const Center(
-                child: CircularProgressIndicator(),
+                child: CircularProgressIndicator(color:Color(0xFFFEEB89)),
               )
                   : RichText(
                 text: TextSpan(

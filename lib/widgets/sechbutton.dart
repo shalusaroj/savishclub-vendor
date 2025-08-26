@@ -28,19 +28,25 @@ class _SearchButtonWidgetState extends State<SearchButtonWidget> {
   Widget build(BuildContext context) {
     return _isSearching
         ? Container(
-      width: 200,
+      width: 250,
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: ShapeDecoration(
-        color: Colors.white,
-        shape: const StadiumBorder(),
-        shadows: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+        gradient: LinearGradient(
+          begin: Alignment(0.50, -1.64),
+          end: Alignment(0.50, 1.00),
+          colors: [
+            AppColors.charcoal,
+            AppColors.charcoalDark,
+          ],
+        ),
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(
+            width: 1,
+            color: Color(0x5BD4AD55),
           ),
-        ],
+          borderRadius: BorderRadius.circular(14),
+        ),
       ),
       child: Row(
         children: [
@@ -49,9 +55,13 @@ class _SearchButtonWidgetState extends State<SearchButtonWidget> {
               controller: _controller,
               autofocus: true,
               onChanged: widget.onSearch,
-              style: const TextStyle(fontSize: 14),
+              style: const TextStyle(
+                fontSize: 14,
+                color: Colors.white, // 👈 for better contrast
+              ),
               decoration: const InputDecoration(
                 hintText: 'Search by name',
+                hintStyle: TextStyle(color: Colors.white54),
                 border: InputBorder.none,
                 isDense: true,
               ),
@@ -59,11 +69,12 @@ class _SearchButtonWidgetState extends State<SearchButtonWidget> {
           ),
           GestureDetector(
             onTap: _toggleSearch,
-            child: const Icon(Icons.close, size: 18),
+            child: const Icon(Icons.close, size: 18, color: Colors.white),
           )
         ],
       ),
     )
+
         : GestureDetector(
       onTap: _toggleSearch,
       child: Container(

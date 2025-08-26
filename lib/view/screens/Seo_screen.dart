@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 
 import '../../widgets/CreatePostCard.dart';
+import '../../widgets/NoInternetScreen.dart';
+import 'helper/hasInternetConnection.dart';
 
 class InstagramPage extends StatefulWidget {
   @override
@@ -54,6 +56,24 @@ class _InstagramPageState extends State<InstagramPage> {
   }
 
   Future<void> _fetchPosts() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                _fetchPosts();
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _currentPage = 1;
@@ -70,6 +90,24 @@ class _InstagramPageState extends State<InstagramPage> {
   }
 
   Future<void> _fetchMorePosts() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                _fetchMorePosts();
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (!_hasMore || _isLoadingMore) return;
 
     setState(() {
@@ -137,7 +175,7 @@ class _InstagramPageState extends State<InstagramPage> {
       body: _isLoading && posts.isEmpty
           ? Center(
         child: CircularProgressIndicator(
-          color: Color(0xFFFEEB89),
+          color: AppColors.yellowHead,
         ),
       )
           : Padding(
@@ -169,7 +207,7 @@ class _InstagramPageState extends State<InstagramPage> {
                       padding: const EdgeInsets.all(8.0),
                       child: Center(
                         child: CircularProgressIndicator(
-                          color: Color(0xFFFEEB89),
+                          color: AppColors.yellowHead,
                         ),
                       ),
                     );
@@ -517,6 +555,7 @@ class _InstagramPostState extends State<InstagramPost> {
                 if (loadingProgress == null) return child;
                 return Center(
                   child: CircularProgressIndicator(
+                              color: AppColors.yellowHead,
                     value: loadingProgress.expectedTotalBytes != null
                         ? loadingProgress.cumulativeBytesLoaded /
                         (loadingProgress.expectedTotalBytes ?? 1)

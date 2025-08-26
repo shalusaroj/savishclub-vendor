@@ -65,8 +65,8 @@ class SettingsCardList extends StatelessWidget {
               ),
               if (index != items.length - 1)
                 const Divider(
-                  color: Color(0xFFD8D0A4),
-                  thickness: 0.5,
+                  color: Color(0x5BD4AD55),
+                  thickness: 0.8,
                   indent: 16,
                   endIndent: 16,
                 ),

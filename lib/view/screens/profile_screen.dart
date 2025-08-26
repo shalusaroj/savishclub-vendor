@@ -1,15 +1,15 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:savishclub_vendor/view/screens/about_us.dart';
-import 'package:savishclub_vendor/view/screens/Edit_shop_profile.dart';
 import 'package:savishclub_vendor/view/screens/auth_screen/login_screen.dart';
 import 'package:savishclub_vendor/view/screens/shop_profile.dart';
 import 'package:savishclub_vendor/view/screens/transaction_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/SettingsCardList.dart';
-import '../../widgets/backbutton.dart';
 import '../../widgets/profileicon.dart';
 import '../../widgets/settingbarprofile.dart';
+import 'TeamManagement.dart';
+import 'account_screen/account_deletion.dart';
 import 'langauage_change/language_change.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -20,7 +20,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  File? _selectedImage;
   String? _savedEmail;
 
   @override
@@ -85,26 +84,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
       backgroundColor: const Color(0xFF101010),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.only(left: 16.0,right: 16),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.start,
             children: [
 
-              SizedBox(height: 60,),
+              const SizedBox(height: 20),
 
-              SizedBox(width: 77,),
               Center(
                 child: Text(
                   'Profile',
-                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: const Color(0xFFFEEB89) /* head */,
+                    color: const Color(0xFFFEEB89),
                     fontSize: 20,
                     fontFamily: 'Urbanist',
                     fontWeight: FontWeight.w700,
@@ -112,21 +107,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
 
-              SizedBox(height: 50,),
+              const SizedBox(height: 40),
 
-              Center(
-                child: Profileicon(
-                  imagePath: 'assets/images/person.png',
-                ),
-              ),
+              Center(child: Profileicon(imagePath: 'assets/images/person.png')),
 
-              SizedBox(height: 10,),
-
+              const SizedBox(height: 10),
 
               Center(
                 child: Text(
-                  _savedEmail ?? 'Loading...', // Display saved email dynamically
-                  style: TextStyle(
+                  _savedEmail ?? 'Loading...',
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w500,
                     fontFamily: 'Poppins',
@@ -134,14 +124,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               ),
-              SizedBox(height: 60),
 
-              SettingsActionBar(
-                onLogout: _logout,
-              ),
+              const SizedBox(height: 40),
 
-              SizedBox(height: 40),
+              SettingsActionBar(onLogout: _logout),
 
+              const SizedBox(height: 30),
 
               SettingsCardList(
                 items: [
@@ -156,6 +144,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ShopProfileScreen())),
                   ),
                   SettingsItem(
+                    title: 'Team Management',
+                    leading: Image.asset('assets/images/Layer.png', width: 24, height: 24),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TeamManagement())),
+                  ),
+                  SettingsItem(
                     title: 'Transaction',
                     leading: Image.asset('assets/images/Transaction.png', width: 24, height: 24),
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TransactionScreen())),
@@ -165,16 +158,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: Image.asset('assets/images/change.png', width: 24, height: 24),
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LanguageChangeScreen())),
                   ),
+                  SettingsItem(
+                    title: 'Delete Account',
+                    leading: Image.asset('assets/images/delete.png', width: 24, height: 24),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AccountDeletionScreen())),
+                  ),
+
                 ],
               ),
-              SizedBox(height: 40),
 
-
-
+              const SizedBox(height: 40),
             ],
           ),
         ),
       ),
     );
   }
+
 }

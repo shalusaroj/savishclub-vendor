@@ -10,9 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 import 'package:image/image.dart' as img;
 import 'dart:typed_data';
-
-
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/coloors.dart';
+import 'helper/hasInternetConnection.dart';
 
 
 class AddAmountScreen extends StatefulWidget {
@@ -61,7 +61,9 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
     super.initState();
     fetchTransactions();
     _controller.addListener(_updateButtonState);
+    _selectedDate = DateTime.now(); // Set today's date as default
   }
+
 
   void _updateButtonState() {
     setState(() {
@@ -281,7 +283,24 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
     );
   }
 
-  Future<void> fetchTransactions() async {
+  Future<void> fetchTransactions({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                fetchTransactions();
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       isLoading = true;
     });
@@ -290,14 +309,13 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
         'https://www.savieshclub.com/restapi/vendor/khatabookTransectionID.php?transaction_id=${widget.transactionId}&user_id=${widget.userId}');
 
     try {
-      final response = await http.get(url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-cache',
-          'Pragma': 'no-cache',
-          'Expires': '0',
-        },
-      );
+      final response = await http.get(url, headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      });
+
       print('Response fetchTransactionsData: ${response.body}');
 
       if (response.statusCode == 200) {
@@ -308,37 +326,24 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
           transaction = data['transaction'];
           attachments = data['attachments'];
 
-          // ✅ Name ko populate karna
           if (user != null && user!['name'] != null) {
             _userName = user!['name'].toString();
           }
-
-
-          // ✅ Transaction Type ko populate karna
           if (transaction != null && transaction!['transaction_type'] != null) {
             transactionType = transaction!['transaction_type'].toString();
           }
-
-
-          // ✅ Amount field ko populate karna
           if (transaction != null && transaction!['amount'] != null) {
             _expression = transaction!['amount'].toString();
             _result = transaction!['amount'].toString();
           }
-
-          // ✅ Details field ko populate karna
           if (transaction != null && transaction!['details'] != null) {
             _detailsController.text = transaction!['details'];
           }
-
-          // ✅ Date field ko populate karna
           if (transaction != null && transaction!['transaction_datetime'] != null) {
             _selectedDate = DateTime.parse(transaction!['transaction_datetime']);
           }
 
-          // ✅ Attachments ko populate karna
           uploadedImageUrls = attachments?.map<String>((attach) => attach['file_url'].toString()).toList() ?? [];
-
           isLoading = false;
         });
       } else {
@@ -352,9 +357,27 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
     }
   }
 
-  Future<void> updateTransaction() async {
+  Future<void> updateTransaction({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                updateTransaction();
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
+
     final Uri url = Uri.parse('https://www.savieshclub.com/restapi/vendor/addKhatabookTransections.php');
     List<String> imageUrls = uploadedImageUrls;
 
@@ -366,9 +389,7 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
       "transaction_type": widget.transactionType,
       "details": _detailsController.text,
       "attachments": imageUrls,
-      "transaction_datetime": _selectedDate != null
-          ? DateFormat('yyyy-MM-dd').format(_selectedDate!)
-          : ""
+      "transaction_datetime": DateFormat('yyyy-MM-dd').format(_selectedDate ?? DateTime.now()),
     };
 
     print('Request Body: ${jsonEncode(requestBody)}');
@@ -406,22 +427,35 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text("Failed to update transaction")),
         );
-        setState(() {
-          _isButtonDisabled = false;
-        });
+        setState(() => _isButtonDisabled = false);
       }
     } catch (e) {
       print("Error: $e");
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("An error occurred")),
       );
-      setState(() {
-        _isButtonDisabled = false;
-      });
+      setState(() => _isButtonDisabled = false);
     }
   }
 
-  Future<void> _addTransaction() async {
+  Future<void> _addTransaction({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                _addTransaction();
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -453,15 +487,11 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
       "details": _detailsController.text,
       "bill_id": "BILL123",
       "order_id": "ORD456",
+      "transaction_datetime": DateFormat('yyyy-MM-dd').format(_selectedDate ?? DateTime.now()),
     };
 
     if (imageUrls.isNotEmpty) {
       requestBody["attachments"] = imageUrls;
-    }
-
-    if (_selectedDate != null) {
-      requestBody["transaction_datetime"] =
-          DateFormat('yyyy-MM-dd').format(_selectedDate!);
     }
 
     final jsonBody = jsonEncode(requestBody);
@@ -602,7 +632,6 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
       },
     );
   }
-
 
   Future<void> _pickImage(ImageSource source) async {
     if (isLoading) return; // Prevent multiple uploads at the same time

@@ -6,6 +6,8 @@ import '../../widgets/AppFontSizes.dart';
 import '../../widgets/AppFontWeights.dart';
 import '../../widgets/custombutton.dart';
 import '../view/screens/auth_screen/resetpassword_screen.dart';
+import '../view/screens/helper/hasInternetConnection.dart';
+import 'NoInternetScreen.dart';
 import 'ResendOtpTimer.dart';
 import 'otptextfield.dart';
 
@@ -28,6 +30,22 @@ class _OtpFormCardState extends State<OtpFormCard> {
       return false;
     }
 
+    // 🔌 Internet Check
+    if (!await hasInternetConnection()) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoInternetScreen(
+            onRetry: () {
+              Navigator.pop(context);     // Close NoInternetScreen
+              _verifyOtp(otp);            // Retry OTP verification
+            },
+          ),
+        ),
+      );
+      return false;
+    }
+
     final String apiUrl = "https://www.savieshclub.com/restapi/vendor/verifyotp.php";
     final requestBody = {
       "email": widget.email.trim().toLowerCase(),
@@ -35,11 +53,17 @@ class _OtpFormCardState extends State<OtpFormCard> {
     };
 
     try {
+      print("Sending OTP verification request to $apiUrl");
+      print("Request Body: ${json.encode(requestBody)}");
+
       final response = await http.post(
         Uri.parse(apiUrl),
         headers: {"Content-Type": "application/json"},
         body: json.encode(requestBody),
       );
+
+      print("Response Status: ${response.statusCode}");
+      print("Response Body: ${response.body}");
 
       final responseData = json.decode(response.body);
 
@@ -50,6 +74,7 @@ class _OtpFormCardState extends State<OtpFormCard> {
         return false;
       }
     } catch (e) {
+      print("Error during OTP verification: $e");
       _showGradientErrorDialog(context, 'Something went wrong. Please try again.');
       return false;
     }

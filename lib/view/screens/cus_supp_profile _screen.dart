@@ -5,7 +5,9 @@ import 'package:savishclub_vendor/view/screens/single_cus_supplier_screen.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/coloors.dart';
+import 'helper/hasInternetConnection.dart';
 import 'khata_book_screen.dart';
 
 class ProfileDetailsScreen extends StatefulWidget {
@@ -37,7 +39,24 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
     fetchKhatabookUser();
   }
 
-  Future<void> fetchKhatabookUser() async {
+  Future<void> fetchKhatabookUser({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                fetchKhatabookUser();   // Retry this method
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -47,7 +66,8 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
     print("🔹 Request URL: $url");
 
     try {
-      final response = await http.get(Uri.parse(url),
+      final response = await http.get(
+        Uri.parse(url),
         headers: {
           'Content-Type': 'application/json',
           'Cache-Control': 'no-cache',
@@ -299,7 +319,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
         ),
       ),
       body: isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ?  Center(child: CircularProgressIndicator(color: AppColors.yellowHead,))
           : Padding(
         padding: const EdgeInsets.only(left: 16.0, right: 16, top: 50),
         child: Card(

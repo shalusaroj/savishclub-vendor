@@ -6,6 +6,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:savishclub_vendor/widgets/coloors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../widgets/NoInternetScreen.dart';
+import 'helper/hasInternetConnection.dart';
+
 class FinacialChatScreen extends StatefulWidget {
   final int supportId;
   FinacialChatScreen({required this.supportId});
@@ -54,6 +57,23 @@ class _ChatScreenState extends State<FinacialChatScreen> {
   }
 
   Future<void> fetchQueryDetails({bool initialLoad = false}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                fetchQueryDetails(initialLoad: initialLoad);
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (initialLoad) {
       currentPage = 1;
       hasMore = true;
@@ -80,8 +100,6 @@ class _ChatScreenState extends State<FinacialChatScreen> {
       );
 
       if (response.statusCode == 200) {
-        print("API Response Body: ${response.body}"); // 👈 LOG the response
-
         final data = json.decode(response.body);
         if (currentPage == 1) messages.clear();
 
@@ -127,6 +145,23 @@ class _ChatScreenState extends State<FinacialChatScreen> {
   }
 
   Future<void> sendMessage() async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                sendMessage();
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (isSending) return;
 
     setState(() => isSending = true);
@@ -154,7 +189,8 @@ class _ChatScreenState extends State<FinacialChatScreen> {
     try {
       final response = await http.post(
         Uri.parse("https://www.savieshclub.com/restapi/vendor/financial-support.php?action=add_chat"),
-        headers: {'Content-Type': 'application/json',
+        headers: {
+          'Content-Type': 'application/json',
           'Cache-Control': 'no-cache',
           'Pragma': 'no-cache',
           'Expires': '0',
@@ -192,6 +228,24 @@ class _ChatScreenState extends State<FinacialChatScreen> {
   }
 
   Future<void> uploadImage() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                uploadImage();
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (_selectedImage == null) return;
     setState(() => isLoading = true);
 
@@ -338,7 +392,7 @@ class _ChatScreenState extends State<FinacialChatScreen> {
         child: Column(
           children: [
             if (isLoading)
-              Expanded(child: Center(child: CircularProgressIndicator()))
+              Expanded(child: Center(child: CircularProgressIndicator(color: AppColors.yellowHead,)))
             else if (error != null)
               Expanded(child: Center(child: Text("Error: $error", style: TextStyle(color: Colors.white))))
             else ...[

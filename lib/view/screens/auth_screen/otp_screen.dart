@@ -5,7 +5,9 @@ import '../../../widgets/header_container.dart';
 import '../../../widgets/otp_form_card.dart';
 
 class OtpScreen extends StatefulWidget {
-  const OtpScreen({super.key});
+  final String? email;
+
+  const OtpScreen({super.key,  this.email});
 
   @override
   State<OtpScreen> createState() => _OtpScreenState();
@@ -26,9 +28,11 @@ class _OtpScreenState extends State<OtpScreen> {
   Future<void> _loadEmail() async {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
-      savedEmail = prefs.getString('saved_email') ?? '';
+      savedEmail = prefs.getString('email') ?? '';
+      print('✅ Loaded saved email: $savedEmail'); // 🔵 Log saved email
     });
   }
+
 
   @override
   void dispose() {
@@ -72,7 +76,11 @@ class _OtpScreenState extends State<OtpScreen> {
                     clipBehavior: Clip.none,
                     children: [
                       const LoginHeaderContainer(title: 'Enter OTP'),
-                      OtpFormCard(email: savedEmail),
+                      OtpFormCard(
+                        email: (widget.email != null && widget.email!.isNotEmpty)
+                            ? widget.email!
+                            : savedEmail,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 40),

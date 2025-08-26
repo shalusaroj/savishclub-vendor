@@ -25,7 +25,7 @@ class _GradientBorderButtonState extends State<GradientBorderButton> {
       onTap: _togglePressed,
       child: Container(
         width: 100,
-        height: 28,
+        height: 33,
         alignment: Alignment.center,
         decoration: _isPressed
             ? ShapeDecoration(

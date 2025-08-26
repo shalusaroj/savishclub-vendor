@@ -5,6 +5,7 @@ import 'package:savishclub_vendor/view/screens/single_cus_supplier_screen.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/InputDecoration.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/PhoneInputField.dart';
 import '../../widgets/SubmitButtonBar.dart';
 import '../../widgets/UserTypeSelector.dart';
@@ -12,6 +13,7 @@ import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/sharedContainerDecoration.dart';
 import '../../widgets/state_city_selector.dart';
+import 'helper/hasInternetConnection.dart';
 import 'khata_book_screen.dart';
 import 'package:another_flushbar/flushbar.dart';
 
@@ -85,7 +87,24 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
     fetchStates();
   }
 
-  Future<void> fetchKhatabookUser() async {
+  Future<void> fetchKhatabookUser({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                fetchKhatabookUser(); // Retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
     final String url =
@@ -112,14 +131,12 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
         if (data.isNotEmpty) {
           setState(() {
             userId = data['user_id']?.toString();
-
             if ((_partyNameController.text.isEmpty) && data['name'] != null) {
               _partyNameController.text = data['name'];
             }
             if ((_phoneController.text.isEmpty) && data['phone_number'] != null) {
               _phoneController.text = data['phone_number'];
             }
-
             _gstinController.text = data['GSTIN'] ?? "";
             _pincodeController.text = data['pincode'] ?? "";
             _cityController.text = data['city'] ?? "";
@@ -135,10 +152,8 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
             _selectedState = data['state'] ?? "";
           });
 
-          // Step 2: Fetch cities and then update city info
           if (_selectedStateId != null) {
             await fetchCities(_selectedStateId!);
-
             setState(() {
               _selectedCityId = (data['city_id'] is int) ? data['city_id'] : int.tryParse(data['city_id']?.toString() ?? '');
               _selectedCity = data['city'] ?? "";
@@ -152,21 +167,36 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
     }
   }
 
-  Future<void> fetchStates() async {
-    setState(() {
-      isStatesLoading = true;
-    });
+  Future<void> fetchStates({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                fetchStates();
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() => isStatesLoading = true);
 
     const String url = 'https://www.savieshclub.com/restapi/vendor/getStates.php';
+
     try {
-      final response = await http.get(Uri.parse(url),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-cache',
-          'Pragma': 'no-cache',
-          'Expires': '0',
-        },
-      );
+      final response = await http.get(Uri.parse(url), headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      });
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['states'] is List) {
@@ -178,27 +208,40 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
     } catch (e) {
       print("❌ Error fetching states: $e");
     } finally {
-      setState(() {
-        isStatesLoading = false;
-      });
+      setState(() => isStatesLoading = false);
     }
   }
 
-  Future<void> fetchCities(int stateId) async {
-    setState(() {
-      isCitiesLoading = true;
-    });
+  Future<void> fetchCities(int stateId, {bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                fetchCities(stateId);
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
-    String url = 'https://www.savieshclub.com/restapi/vendor/getCities.php?state_id=$stateId';
+    setState(() => isCitiesLoading = true);
+
+    final String url = 'https://www.savieshclub.com/restapi/vendor/getCities.php?state_id=$stateId';
+
     try {
-      final response = await http.get(Uri.parse(url),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-cache',
-          'Pragma': 'no-cache',
-          'Expires': '0',
-        },
-      );
+      final response = await http.get(Uri.parse(url), headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      });
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final List<Map<String, dynamic>> fetchedCities = List<Map<String, dynamic>>.from(data['data']);
@@ -220,14 +263,29 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
     } catch (e) {
       print("❌ Error fetching cities: $e");
     } finally {
-      setState(() {
-        isCitiesLoading = false;
-      });
+      setState(() => isCitiesLoading = false);
     }
   }
 
   Future<void> _fetchUserByPhone(String phoneNumber) async {
     if (_isFetching) return;
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                _fetchUserByPhone(phoneNumber);
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     setState(() => _isFetching = true);
 
@@ -321,6 +379,23 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
 
   Future<void> updateKhatabookUser() async {
     if (!_validateInputs()) return;
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                updateKhatabookUser(); // Retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
@@ -1030,22 +1105,22 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
                       },
                     ),
 
-                    SizedBox(height: 12),
-                    CheckboxListTile(
-                      title: Text(
-                        "Shipping address same as billing address?",
-                        style: TextStyle(
-                          color: Color(0xFFFEEB89),
-                          fontSize: 14,
-                          fontFamily: 'Urbanist',
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      value: _isShippingSameAsBilling,
-                      onChanged: (value) => setState(() => _isShippingSameAsBilling = value ?? true),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      activeColor: Color(0xFFFEEB89), // ✅ Yellow checkbox
-                    ),
+                    SizedBox(height: 16),
+                    // CheckboxListTile(
+                    //   title: Text(
+                    //     "Shipping address same as billing address?",
+                    //     style: TextStyle(
+                    //       color: Color(0xFFFEEB89),
+                    //       fontSize: 14,
+                    //       fontFamily: 'Urbanist',
+                    //       fontWeight: FontWeight.w500,
+                    //     ),
+                    //   ),
+                    //   value: _isShippingSameAsBilling,
+                    //   onChanged: (value) => setState(() => _isShippingSameAsBilling = value ?? true),
+                    //   controlAffinity: ListTileControlAffinity.leading,
+                    //   activeColor: Color(0xFFFEEB89), // ✅ Yellow checkbox
+                    // ),
                   ],
                 ),
               ),
@@ -1063,15 +1138,36 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
               isSubmitting: isSubmitting,
               isUpdate: widget.userId != null,
               selectedType: _selectedType,
-              onPressed: () {
-
+              onPressed: () async {
                 FocusScope.of(context).unfocus(); // Hide keyboard
 
                 final isValid = _formKey.currentState?.validate() ?? false;
-
                 if (!isValid || !_validateInputs()) return;
-                print('🧾 userId value at submit: $widget.userId');
 
+                // ✅ Check Internet
+                if (!await hasInternetConnection()) {
+                  if (context.mounted) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => NoInternetScreen(
+                          onRetry: () {
+                            Navigator.pop(context); // close retry screen
+                            // Retry same action
+                            if (widget.userId != null) {
+                              updateKhatabookUser();
+                            } else {
+                              _validateAndProceed();
+                            }
+                          },
+                        ),
+                      ),
+                    );
+                  }
+                  return;
+                }
+
+                // ✅ If internet is there, proceed
                 if (widget.userId != null) {
                   updateKhatabookUser();
                 } else {
@@ -1079,6 +1175,7 @@ class _AddPartyScreenState extends State<AddPartyScreen> {
                 }
               },
             ),
+
           ),
         ),
       ),

@@ -9,10 +9,10 @@ import 'package:savishclub_vendor/view/screens/dashbord.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
-
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/ReadMoreText.dart';
 import '../../widgets/backbutton.dart';
-import '../../widgets/coloors.dart';
+import 'helper/hasInternetConnection.dart';
 
 class VendorContentPage extends StatefulWidget {
   final int initialTabIndex;
@@ -61,6 +61,23 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
   }
 
   Future<void> fetchContent() async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close the NoInternetScreen
+                fetchContent();         // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (isLoading) return;
     setState(() => isLoading = true);
 
@@ -68,48 +85,55 @@ class _VendorContentPageState extends State<VendorContentPage> with SingleTicker
     String? vendorId = prefs.getString('vendor_id') ?? '127';
 
     final url = Uri.parse(
-        'https://www.savieshclub.com/restapi/vendor/get_vendor_content.php?vendor_id=$vendorId&page=$page&limit=$limit');
-
-    final response = await http.get(
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'no-cache',
-        'Pragma': 'no-cache',
-        'Expires': '0',
-      },
+      'https://www.savieshclub.com/restapi/vendor/get_vendor_content.php?vendor_id=$vendorId&page=$page&limit=$limit',
     );
 
-    print('🔍 Response Body content: ${response.body}'); // <-- Log added here
+    try {
+      final response = await http.get(
+        url,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
 
-    if (response.statusCode == 200) {
-      final json = jsonDecode(response.body);
-      if (json['success'] == true) {
-        final List<dynamic> assignments = json['assignments'] ?? [];
-        final List<dynamic> requests = json['edit_requests'] ?? [];
-        print("requests:$requests");
+      print('🔍 Response Body content: ${response.body}');
 
-        if (assignments.length < limit) hasMore = false;
-        page++;
+      if (response.statusCode == 200) {
+        final json = jsonDecode(response.body);
+        if (json['success'] == true) {
+          final List<dynamic> assignments = json['assignments'] ?? [];
+          final List<dynamic> requests = json['edit_requests'] ?? [];
+          print("requests:$requests");
 
-        for (var item in assignments) {
-          final assignedDate = DateTime.tryParse(item['assigned_at'] ?? '') ?? DateTime.now();
-          final key = DateFormat('MMMM yyyy').format(assignedDate);
-          final type = item['content_type']?.toString().toLowerCase() ?? '';
-          final mediaUrl = item['media_url']?.toString() ?? '';
+          if (assignments.length < limit) hasMore = false;
+          page++;
 
-          if (type == 'photo' || photoRegex.hasMatch(mediaUrl)) {
-            photoContent.putIfAbsent(key, () => []).add(item);
-          } else if (type == 'video' || videoRegex.hasMatch(mediaUrl)) {
-            videoContent.putIfAbsent(key, () => []).add(item);
+          for (var item in assignments) {
+            final assignedDate = DateTime.tryParse(item['assigned_at'] ?? '') ?? DateTime.now();
+            final key = DateFormat('MMMM yyyy').format(assignedDate);
+            final type = item['content_type']?.toString().toLowerCase() ?? '';
+            final mediaUrl = item['media_url']?.toString() ?? '';
+
+            if (type == 'photo' || photoRegex.hasMatch(mediaUrl)) {
+              photoContent.putIfAbsent(key, () => []).add(item);
+            } else if (type == 'video' || videoRegex.hasMatch(mediaUrl)) {
+              videoContent.putIfAbsent(key, () => []).add(item);
+            }
           }
+
+          editRequests = requests;
+
+          photoContent = _sortByMonth(photoContent);
+          videoContent = _sortByMonth(videoContent);
         }
-
-        editRequests = requests;
-
-        photoContent = _sortByMonth(photoContent);
-        videoContent = _sortByMonth(videoContent);
+      } else {
+        throw Exception('Error: ${response.statusCode}');
       }
+    } catch (e) {
+      print('❌ fetchContent error: $e');
     }
 
     setState(() => isLoading = false);

@@ -4,10 +4,12 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../widgets/DateRangeDropdownMenu.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/SearchFieldWidget.dart';
 import '../../widgets/StatusDropdownMenu.dart';
 import '../../widgets/coloors.dart';
 import '../screens/order_details.dart';
+import 'helper/hasInternetConnection.dart';
 
 class MyOrder extends StatefulWidget {
   const MyOrder({Key? key}) : super(key: key);
@@ -33,13 +35,33 @@ class _MyOrderState extends State<MyOrder> {
   }
 
   Future<void> fetchVendorOrders() async {
+    // 🔌 Check internet connection
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close the NoInternetScreen
+                fetchVendorOrders();    // Retry fetching orders
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
     if (vendorId == null || vendorId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vendor ID not found. Please log in again.')),
-      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+        );
+      }
       return;
     }
 
@@ -53,12 +75,11 @@ class _MyOrderState extends State<MyOrder> {
     };
 
     try {
-      final response = await http.get(url,
-        headers: headers,
-
-      );
+      final response = await http.get(url, headers: headers);
 
       if (response.statusCode == 200) {
+        print("✅ API Response: ${response.body}"); // 👈 Log the response body
+
         final data = json.decode(response.body);
 
         if (data.containsKey('orders') && data['orders'] is List) {
@@ -77,21 +98,29 @@ class _MyOrderState extends State<MyOrder> {
             }
           }
 
+          if (mounted) {
+            setState(() {
+              orders = uniqueOrders;
+              filteredOrders = orders;
+              isLoading = false;
+            });
+          }
+        }
+      } else {
+        print("❌ API Error: ${response.statusCode}");
+        if (mounted) {
           setState(() {
-            orders = uniqueOrders;
-            filteredOrders = orders;
             isLoading = false;
           });
         }
-      } else {
+      }
+    } catch (e) {
+      print("❗ Exception: $e");
+      if (mounted) {
         setState(() {
           isLoading = false;
         });
       }
-    } catch (e) {
-      setState(() {
-        isLoading = false;
-      });
     }
   }
 
@@ -200,7 +229,7 @@ class _MyOrderState extends State<MyOrder> {
             const SizedBox(height: 10),
             Expanded(
               child: isLoading
-                  ? const Center(child: CircularProgressIndicator())
+                  ?  Center(child: CircularProgressIndicator(color: AppColors.yellowHead,))
                   : filteredOrders.isEmpty
                   ? Center(
                 child: Column(
@@ -215,7 +244,7 @@ class _MyOrderState extends State<MyOrder> {
                     const Text(
                       "No orders found",
                       style:
-                      TextStyle(fontSize: 16, color: Colors.grey),
+                      TextStyle(fontSize: 16, color: AppColors.yellowHead),
                     ),
                   ],
                 ),
@@ -260,7 +289,7 @@ class _MyOrderState extends State<MyOrder> {
                       ),
                       shape: RoundedRectangleBorder(
                         side: BorderSide(
-                            width: 1, color: const Color(0x5B999999)),
+                            width: 0.6, color: AppColors.yellowHead),
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
@@ -300,7 +329,7 @@ class _MyOrderState extends State<MyOrder> {
                               mainAxisAlignment:
                               MainAxisAlignment.spaceBetween,
                               children: [
-                                Text("${order['amount']} रु",
+                                Text("${order['grandTotal']} रु",
                                     style: const TextStyle(
                                       color: Color(0xFFFEEB89),
                                       fontSize: 20,

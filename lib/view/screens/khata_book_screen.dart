@@ -6,11 +6,14 @@ import 'package:savishclub_vendor/view/screens/add_contact_screen.dart';
 import 'package:savishclub_vendor/view/screens/dashbord.dart';
 import 'package:savishclub_vendor/view/screens/single_cus_supplier_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/custom_tab_bar.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/summary_card.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'helper/hasInternetConnection.dart';
 
 
 class KhataBookScreen extends StatefulWidget {
@@ -247,8 +250,30 @@ class _KhataBookScreenState extends State<KhataBookScreen>
   Future<void> fetchVendorData({
     bool reset = true,
     bool? isCustomer,
+    bool showErrorScreen = true, // ✅ Optional retry screen toggle
   }) async {
     print('🔁 fetchVendorData called — reset: $reset | isCustomer: $isCustomer');
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close the retry screen
+                fetchVendorData(
+                  reset: reset,
+                  isCustomer: isCustomer,
+                  showErrorScreen: showErrorScreen,
+                ); // 🔁 Retry the same call
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     if (reset) {
       setState(() {
@@ -279,6 +304,7 @@ class _KhataBookScreenState extends State<KhataBookScreen>
     );
     print('🌐 API Request URL: $url');
 
+    // ✅ Show loader depending on who triggered it
     setState(() {
       if (isCustomer == true) {
         isLoadingCustomersMore = true;
@@ -317,10 +343,15 @@ class _KhataBookScreenState extends State<KhataBookScreen>
 
             customers.addAll(newCustomers);
             suppliers.addAll(newSuppliers);
-            totalvendorreceivescustomers = (data['total_vendor_receives_from_customers'] ?? 0).toDouble();
-            totalvendorowescustomers = (data['total_vendor_owes_customers'] ?? 0).toDouble();
-            totalvendorreceivessuppliers = (data['total_vendor_receives_from_suppliers'] ?? 0).toDouble();
-            totalvendorowessuppliers = (data['total_vendor_owes_suppliers'] ?? 0).toDouble();
+
+            totalvendorreceivescustomers =
+                (data['total_vendor_receives_from_customers'] ?? 0).toDouble();
+            totalvendorowescustomers =
+                (data['total_vendor_owes_customers'] ?? 0).toDouble();
+            totalvendorreceivessuppliers =
+                (data['total_vendor_receives_from_suppliers'] ?? 0).toDouble();
+            totalvendorowessuppliers =
+                (data['total_vendor_owes_suppliers'] ?? 0).toDouble();
           } else {
             if (isCustomer == true) {
               if (newCustomers.isEmpty) {
@@ -329,7 +360,8 @@ class _KhataBookScreenState extends State<KhataBookScreen>
                 print('📭 No more customers.');
               } else {
                 customers.addAll(newCustomers);
-                print('➕ Added ${newCustomers.length} customers | Total: ${customers.length}');
+                print(
+                    '➕ Added ${newCustomers.length} customers | Total: ${customers.length}');
               }
             }
 
@@ -340,7 +372,8 @@ class _KhataBookScreenState extends State<KhataBookScreen>
                 print('📭 No more suppliers.');
               } else {
                 suppliers.addAll(newSuppliers);
-                print('➕ Added ${newSuppliers.length} suppliers | Total: ${suppliers.length}');
+                print(
+                    '➕ Added ${newSuppliers.length} suppliers | Total: ${suppliers.length}');
               }
             }
           }
@@ -350,7 +383,7 @@ class _KhataBookScreenState extends State<KhataBookScreen>
           isLoadingSuppliersMore = false;
         });
 
-        _applyCombinedFilters(); // 🔁 filter after fetch
+        _applyCombinedFilters(); // ✅ Apply search filter
       } else {
         print('❌ API failed. Status Code: ${response.statusCode}');
         setState(() {

@@ -58,7 +58,7 @@ class StatusBanner extends StatelessWidget {
         if (lowerStatus == "active")
           VerificationBanner(
             title: "ACCOUNT VERIFIED",
-            subtitle: "Your documents are verified and your account is active.",
+            subtitle: "Your documents are verified and your account\n is active.",
             color: Colors.green,
             icon: Icons.description_outlined,
             onTap: () {

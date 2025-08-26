@@ -6,10 +6,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/documentstuts.dart';
 import '../../widgets/uploadimage.dart';
 import '../../widgets/coloors.dart';
+import 'helper/hasInternetConnection.dart';
 
 class UploadedDocumentScreen extends StatefulWidget {
   const UploadedDocumentScreen({Key? key}) : super(key: key);
@@ -35,6 +37,21 @@ class _UploadedImagesScreenState extends State<UploadedDocumentScreen> {
   }
 
   Future<void> fetchUploadedDocuments() async {
+    if (!await hasInternetConnection()) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoInternetScreen(
+            onRetry: () {
+              Navigator.pop(context);
+              fetchUploadedDocuments(); // Retry
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -101,6 +118,21 @@ class _UploadedImagesScreenState extends State<UploadedDocumentScreen> {
   Future<void> uploadImage() async {
     if (_selectedImage == null) return;
 
+    if (!await hasInternetConnection()) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoInternetScreen(
+            onRetry: () {
+              Navigator.pop(context);
+              uploadImage();
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
     try {
       File compressedFile = await ImageCompressor.compressImage(_selectedImage!);
 
@@ -142,6 +174,23 @@ class _UploadedImagesScreenState extends State<UploadedDocumentScreen> {
   }
 
   Future<void> addDocument(String url) async {
+
+    if (!await hasInternetConnection()) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoInternetScreen(
+            onRetry: () {
+              Navigator.pop(context);
+              addDocument(url); // Retry with same URL
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -281,7 +330,7 @@ class _UploadedImagesScreenState extends State<UploadedDocumentScreen> {
           ),
           Expanded(
             child: isLoading
-                ? Center(child: CircularProgressIndicator())
+                ? Center(child: CircularProgressIndicator(color: AppColors.yellowHead,))
                 : uploadedFiles.isEmpty
                 ? Center(
               child: Text(
@@ -563,7 +612,7 @@ class _UploadedImagesScreenState extends State<UploadedDocumentScreen> {
                         height: 24,
                         width: 24,
                         child: CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF545454)),
+                          valueColor: AlwaysStoppedAnimation<Color>(AppColors.yellowHead),
                           strokeWidth: 2,
                         ),
                       )

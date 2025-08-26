@@ -27,13 +27,29 @@ class InfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 👇 Dynamic progress and border color logic
+    double _progressValue = 0.0;
+    Color _borderColor = Colors.grey;
+
+    if (percentage != null) {
+      String cleaned = percentage!.replaceAll('%', '');
+      double parsed = double.tryParse(cleaned) ?? 0;
+      _progressValue = parsed / 100;
+
+      if (parsed <= 30) {
+        _borderColor = Colors.red;
+      } else if (parsed <= 70) {
+        _borderColor = Colors.orange;
+      } else {
+        _borderColor = const Color(0xFFFEEB89); // Light yellow/green
+      }
+    }
+
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          height: 146,
           margin: const EdgeInsets.all(6),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 20),
           decoration: ShapeDecoration(
             gradient: LinearGradient(
               begin: const Alignment(0.50, -1.64),
@@ -53,137 +69,137 @@ class InfoCard extends StatelessWidget {
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    child: Image.asset(
-                      imagePath,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            color: Color(0xFFE6E6E6),
-                            fontSize: 16,
-                            fontFamily: 'Urbanist',
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (count != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 6.0,right: 6,top: 5,bottom: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.start,
+
+                        children: [
                           Text(
-                            '$count items',
-                            style: const TextStyle(
-                              color: Color(0xFF999999),
-                              fontSize: 12.08,
+                            title,
+                            style:  TextStyle(
+                              color: Color(0xFFFEEB89),
+                              fontSize: 14,
                               fontFamily: 'Urbanist',
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                      ],
+                          if (count != null)
+                            Text(
+                              '$count items',
+                              style: const TextStyle(
+                                color: Color(0xFF999999),
+                                fontSize: 12,
+                                fontFamily: 'Urbanist',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-
-              SizedBox(height: 15,), // spacing before subtitle
-
+              const SizedBox(height: 3),
               if (subtitle != null)
                 Text(
                   subtitle!,
                   style: const TextStyle(
                     color: Color(0xFF999999),
+                    fontSize: 10,
+                    fontFamily: 'Urbanist',
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              if (extraNote != null)
+                Text(
+                  extraNote!,
+                  style: const TextStyle(
+                    color: Color(0xFF545454),
                     fontSize: 13,
                     fontFamily: 'Urbanist',
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-
-              // 🆕 Display extraNote if provided
-              if (extraNote != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4.0),
-                  child: Text(
-                    extraNote!,
-                      style: TextStyle(
-                        color: const Color(0xFF545454),
-                        fontSize: 16,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                ),
-
-              // 🟢 Show the extra row with percentage and status only if the title is 'Documents'
               if (showExtra)
-                Row(
-                  children: [
-                    Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Outer Circle with Grey Border
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Color(0xFF999999), // Grey border
-                              width: 2,
+                Padding(
+                  padding: const EdgeInsets.only(left: 3.0,right: 3),
+                  child: Row(
+                    children: [
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
+                            width: 35,
+                            height: 25,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: _borderColor,
+                                width: 1,
+                              ),
+                            ),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 25,
+                                  height: 25,
+                                  child: CircularProgressIndicator(
+                                    value: _progressValue,
+                                    backgroundColor: const Color(0xFF545454),
+                                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFFEEB89)),
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                Text(
+                                  percentage!,
+                                  style: const TextStyle(
+                                    color: Color(0xFFFEEB89),
+                                    fontSize: 10,
+                                    fontFamily: 'Urbanist',
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              // Circular Progress Indicator with 10% progress
-                              SizedBox(
-                                width: 40,
-                                height: 40,
-                                child: CircularProgressIndicator(
-                                  value: 0.1, // 10% progress
-                                  backgroundColor: Color(0xFF545454),
-                                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFEEB89)),
-                                  strokeWidth: 4,
-                                ),
-                              ),
-                              // Centered Percentage Text
-                              Text(
-                                percentage!,
-                                style: const TextStyle(
-                                  color: Color(0xFFFEEB89),
-                                  fontSize: 14,
-                                  fontFamily: 'Urbanist',
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // No need for additional background circle
-                      ],
-                    ),
-                    const SizedBox(width: 6),
-                    // Status Text
-                    Text(
-                      status!,
-                      style: const TextStyle(
-                        color: Color(0xFFFEEB89),
-                        fontSize: 14,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w500,
+                        ],
                       ),
+                      const SizedBox(width: 6),
+                      Text(
+                        status!,
+                        style: const TextStyle(
+                          color: Color(0xFFFEEB89),
+                          fontSize: 12,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Container(
+                    width: 45,
+                    height: 25,
+                    child: Image.asset(
+                      imagePath,
+                      fit: BoxFit.fill,
                     ),
-                  ],
-                )
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
             ],
           ),
         ),

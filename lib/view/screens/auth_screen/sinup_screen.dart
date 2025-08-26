@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/header_container.dart';
-import '../../../widgets/sinupscreen_card.dart'; // Make sure this accepts states
+import '../../../widgets/sinupscreen_card.dart';
 
 class SinupScreen extends StatefulWidget {
   const SinupScreen({super.key});

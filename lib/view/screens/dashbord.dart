@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart'; // Assuming GetX is used for .tr
-import 'package:savishclub_vendor/view/screens/Seo_screen.dart'; // Assuming InstagramPage is Seo_screen
+import 'package:get/get.dart';
+import 'package:savishclub_vendor/view/screens/Seo_screen.dart';
 import 'package:savishclub_vendor/view/screens/my_orders.dart';
 import 'package:savishclub_vendor/view/screens/profile_screen.dart';
 import '../../widgets/CustomBottomBar.dart';
@@ -117,7 +117,7 @@ class _DashBoardScreen extends State<DashBoardScreen> {
                 : const CircularProgressIndicator(), // Fallback loader
           ),
           bottomNavigationBar: SizedBox(
-            height: MediaQuery.of(context).size.height * 0.1 + 20,
+            height: MediaQuery.of(context).size.height * 0.1 +10,
             child: CustomBottomBar(
               selectedIndex: _selectedIndex,
               onItemTapped: _onItemTapped,

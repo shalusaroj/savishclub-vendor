@@ -5,9 +5,11 @@ import 'package:savishclub_vendor/view/screens/requestscreen.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/BottomPopContent.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/RejectReasonBottomSheet.dart';
 import '../../widgets/coloors.dart';
 import 'dashbord.dart';
+import 'helper/hasInternetConnection.dart';
 
 class CrossBrandingHome extends StatefulWidget {
   final int initialTabIndex;
@@ -113,7 +115,24 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
     }
   }
 
-  Future<void> fetchVendorCoupons({int? newOffset}) async {
+  Future<void> fetchVendorCoupons({int? newOffset, bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                fetchVendorCoupons(newOffset: newOffset); // Retry with same offset
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (isLoadingMore) return;
 
     setState(() {
@@ -125,9 +144,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
         pendingCoupons.clear();
         requestsReceived.clear();
         runningOtherVendors.clear();
-
         print('running::::$runningCoupons');
-
       }
     });
 
@@ -149,21 +166,15 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
 
     final String apiUrl =
         "https://www.savieshclub.com/restapi/vendor/get_vendor_coupons.php?vendor_id=$vendorId&limit=$limit&offset=$currentOffset";
-    final headers = {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-cache',
-      'Pragma': 'no-cache',
-      'Expires': '0',
-    };
-    print("requestURL :: $apiUrl");
 
     try {
-      final response = await http.get(Uri.parse(apiUrl),
-        headers: headers,
+      final response = await http.get(Uri.parse(apiUrl), headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      });
 
-      );
-
-      // <-- Add print statement here
       print('Response status: ${response.statusCode}');
       print('Response body: ${response.body}');
 
@@ -176,9 +187,6 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
         final requestsReceivedData = responseData["requests_received"]?["data"] ?? [];
         final runningOtherVendorsData = responseData["running_other_vendors"]?["data"] ?? [];
 
-
-
-
         setState(() {
           if (currentOffset == 0) {
             myRequests = List<Map<String, dynamic>>.from(requestsMadeData);
@@ -186,9 +194,6 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
             runningOtherVendors = List<Map<String, dynamic>>.from(runningOtherVendorsData);
             runningCoupons = List<Map<String, dynamic>>.from(runningCouponsData);
             pendingCoupons = List<Map<String, dynamic>>.from(pendingCouponsData);
-            print('requestsReceived Data: $runningCoupons');
-            print('runningOtherVendors Data: $pendingCoupons');
-
           } else {
             myRequests.addAll(List<Map<String, dynamic>>.from(requestsMadeData));
             runningCoupons.addAll(List<Map<String, dynamic>>.from(runningCouponsData));
@@ -211,6 +216,7 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
         });
       }
     } catch (error) {
+      print("❌ Exception: $error");
       setState(() {
         isLoading = false;
         isLoadingMore = false;
@@ -218,7 +224,24 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
     }
   }
 
-  Future<List<dynamic>?> fetchNearbyVendors(BuildContext context) async {
+  Future<List<dynamic>?> fetchNearbyVendors(BuildContext context, {bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close no internet screen
+                fetchNearbyVendors(context); // Retry this method
+              },
+            ),
+          ),
+        );
+      }
+      return null;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -241,13 +264,13 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
       if (response.statusCode == 200) {
         final List<dynamic> responseData = json.decode(response.body);
         print("Response Body: ${json.encode(responseData)}");
-        return responseData; // ✅ Returns full data
+        return responseData;
       } else {
-        print("Failed to fetch data. Status Code: ${response.statusCode}");
+        print("❌ Failed to fetch data. Status Code: ${response.statusCode}");
         return null;
       }
     } catch (error) {
-      print("Error fetching nearby vendors: $error");
+      print("❌ Error fetching nearby vendors: $error");
       return null;
     }
   }
@@ -592,6 +615,13 @@ class _CrossBrandingHomeState extends State<CrossBrandingHome> with SingleTicker
 
       return matchesSearch && matchesFilter;
     }).toList();
+
+    filteredRequests.sort((a, b) {
+      final aTime = DateTime.tryParse(a["requested_at"] ?? "") ?? DateTime(2000);
+      final bTime = DateTime.tryParse(b["requested_at"] ?? "") ?? DateTime(2000);
+      return bTime.compareTo(aTime); // ⬅️ Newest first
+    });
+
 
     bool isZeroOrNull(dynamic value) {
       if (value == null) return true;

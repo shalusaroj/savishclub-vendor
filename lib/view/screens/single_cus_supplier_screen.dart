@@ -7,9 +7,11 @@ import 'package:http/http.dart' as http;
 import '../../widgets/BalanceOverviewCard.dart';
 import '../../widgets/BottomButtons.dart';
 import '../../widgets/HeaderSection.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/TransactionList.dart';
 import '../../widgets/UserInfoHeader.dart';
 import '../../widgets/coloors.dart';
+import 'helper/hasInternetConnection.dart';
 
 class SingleCusSupScreen extends StatefulWidget {
   final String userId;
@@ -50,8 +52,26 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
     }
   }
 
-  Future<void> _fetchTransaction() async {
+  Future<void> _fetchTransaction({bool showErrorScreen = true}) async {
     if (_isFetchingMore) return;
+
+    // ✅ Internet Check
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                _fetchTransaction();    // Retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     setState(() {
       _isFetchingMore = true;
@@ -63,22 +83,28 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
 
     if (vendorId == null || vendorId.isEmpty) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Vendor ID not found. Please log in again.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Vendor ID not found. Please log in again.')),
+        );
       }
       _endLoading();
       return;
     }
 
-    final url = Uri.parse('https://www.savieshclub.com/restapi/vendor/khatabookTransections.php?vendor_id=$vendorId&user_id=${widget.userId}&page=$_currentPage&limit=$_limit');
+    final url = Uri.parse(
+      'https://www.savieshclub.com/restapi/vendor/khatabookTransections.php?vendor_id=$vendorId&user_id=${widget.userId}&page=$_currentPage&limit=$_limit',
+    );
 
     try {
-      final response = await http.get(url,
-          headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-cache',
-            'Pragma': 'no-cache',
-            'Expires': '0',
-          });
+      final response = await http.get(
+        url,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      );
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> responseData = json.decode(response.body);
@@ -129,7 +155,24 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
     return months[month - 1];
   }
 
-  Future<List<double>> _calculateBalances() async {
+  Future<List<double>> _calculateBalances({bool showErrorScreen = true}) async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted && showErrorScreen) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);          // Close NoInternetScreen
+                _calculateBalances();            // Retry the balance calculation
+              },
+            ),
+          ),
+        );
+      }
+      return []; // Return empty list if no internet
+    }
+
     List<double> balances = List.filled(_transactions.length, 0.0);
     double balance = 0.0;
     for (int i = _transactions.length - 1; i >= 0; i--) {

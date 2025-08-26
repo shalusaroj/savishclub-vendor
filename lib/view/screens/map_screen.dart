@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http; // REQUIRED for IP geolocation
-import 'dart:convert'; // For json decoding
+import 'dart:convert';
+
+import '../../widgets/NoInternetScreen.dart';
+import 'helper/hasInternetConnection.dart'; // For json decoding
+
 
 class LocationPickerScreen extends StatefulWidget {
   final Function(double latitude, double longitude) onLocationPicked;
@@ -87,6 +91,22 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
 
 
   Future<void> _fetchCurrentLocation() async {
+
+    if (!await hasInternetConnection()) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoInternetScreen(
+            onRetry: () {
+              Navigator.pop(context);
+              _fetchCurrentLocation();
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
     try {
       Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
       setState(() {
@@ -107,6 +127,22 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   /// Fetches and updates the user's location based on IP address as a fallback.
   /// Requires the 'http' package.
   Future<void> _fetchLocationFromIp() async {
+
+    if (!await hasInternetConnection()) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoInternetScreen(
+            onRetry: () {
+              Navigator.pop(context);
+              _fetchLocationFromIp();
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
     // Only attempt IP lookup if not already loading a precise location
     if (!_locationPermissionGranted && _isLoading) {
       setState(() => _isLoading = true); // Ensure loading state is true
@@ -244,9 +280,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         : _selectedLocation;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Pick Your Location')),
+      appBar: AppBar(title:  Text('Pick Your Location')),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ?  Center(child: CircularProgressIndicator(color: Color(0xFFFEEB89),))
           : Stack(
         children: [
           GoogleMap(

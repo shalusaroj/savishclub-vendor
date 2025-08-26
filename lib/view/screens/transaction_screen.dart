@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../widgets/BalanceCard.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
+import 'helper/hasInternetConnection.dart';
 
 class TransactionScreen extends StatefulWidget {
   const TransactionScreen({Key? key}) : super(key: key);
@@ -28,6 +30,24 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   Future<void> fetchTransactions() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close NoInternetScreen
+                fetchTransactions();             // Retry fetching data
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -80,7 +100,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   Widget _buildLoading() {
-    return const Center(child: CircularProgressIndicator(color: Colors.white));
+    return const Center(child: CircularProgressIndicator(color: Color(0xFFFEEB89)));
   }
 
   Widget _buildTransactionList() {
@@ -94,7 +114,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               BackButtonWidget(),
               SizedBox(width: 77),
               Text(
-                'Wallet',
+                'Transaction',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Color(0xFFFEEB89),
@@ -191,32 +211,37 @@ class _TransactionScreenState extends State<TransactionScreen> {
         children: [
           const SizedBox(height: 3),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              RichText(
-                text: TextSpan(
-                  children: [
-                    const TextSpan(
-                      text: 'Transaction ID: ',
-                      style: TextStyle(
-                        color: Color(0xFFE6E6E6),
-                        fontSize: 14,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w600,
+              Expanded(
+                child: RichText(
+                  text: TextSpan(
+                    children: [
+                      const TextSpan(
+                        text: 'Transaction ID: ',
+                        style: TextStyle(
+                          color: Color(0xFFE6E6E6),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    TextSpan(
-                      text: transaction['transaction_id'],
-                      style: const TextStyle(
-                        color: Color(0xFF999999),
-                        fontSize: 14,
-                        fontFamily: 'Urbanist',
-                        fontWeight: FontWeight.w500,
+                      TextSpan(
+                        text: transaction['transaction_id'] ?? 'N/A',
+                        style: const TextStyle(
+                          color: Color(0xFF999999),
+                          fontSize: 14,
+                          fontFamily: 'Urbanist',
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                  overflow: TextOverflow.visible,
+                  softWrap: true,
                 ),
               ),
+              const SizedBox(width: 8), // Add spacing to avoid tight fit
               Text(
                 transaction["created_at"] ?? "N/A",
                 style: const TextStyle(
@@ -237,35 +262,35 @@ class _TransactionScreenState extends State<TransactionScreen> {
               Expanded(
                 child: _buildDetailRow(
                   "Order ID",
-                  transaction["reference_id"] ?? "N/A",
+                  transaction["order_id"] ?? "N/A",
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                width: 80,
-                height: 25,
-                decoration: ShapeDecoration(
-                  color: const Color(0x5BD4AD55),
-                  shape: RoundedRectangleBorder(
-                    side: const BorderSide(
-                      width: 1,
-                      color: Color(0x5BD4AD55),
-                    ),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'Coupon used',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontFamily: 'Urbanist',
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
+              // Container(
+              //   width: 80,
+              //   height: 25,
+              //   decoration: ShapeDecoration(
+              //     color: const Color(0x5BD4AD55),
+              //     shape: RoundedRectangleBorder(
+              //       side: const BorderSide(
+              //         width: 1,
+              //         color: Color(0x5BD4AD55),
+              //       ),
+              //       borderRadius: BorderRadius.circular(10),
+              //     ),
+              //   ),
+              //   alignment: Alignment.center,
+              //   child: const Text(
+              //     'Coupon used',
+              //     textAlign: TextAlign.center,
+              //     style: TextStyle(
+              //       color: Colors.white,
+              //       fontSize: 10,
+              //       fontFamily: 'Urbanist',
+              //       fontWeight: FontWeight.w500,
+              //     ),
+              //   ),
+              // ),
             ],
           ),
           const SizedBox(height: 5),
@@ -273,8 +298,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(child: _buildDetailRow("Transaction Type", transaction["transaction_type"] ?? "N/A")),
-              const Text(
-                '+500',
+               Text(
+              transaction["amount"] ?? "N/A",
                 style: TextStyle(
                   color: Color(0xFF999999),
                   fontSize: 16,
@@ -285,7 +310,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
             ],
           ),
           const SizedBox(height: 5),
-          const Divider(color: Color(0x5BD3A94A), thickness: 1.5),
+          const Divider(color: AppColors.yellowHead, thickness:3),
           const SizedBox(height: 5),
         ],
       ),

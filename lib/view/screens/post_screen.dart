@@ -5,11 +5,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/CustomImageWidget.dart';
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/coloors.dart';
 import 'dashbord.dart';
 import 'dart:typed_data';
 import 'package:image/image.dart' as img;
+
+import 'helper/hasInternetConnection.dart';
 
 
 class PostScreen extends StatefulWidget {
@@ -27,10 +30,8 @@ class _PostState extends State<PostScreen> {
   String _selectedCategory = 'News';
   XFile? _selectedMedia;
   String? mediaUrl;
-  bool _isLoading = false;
-  final Set<String> _ongoingUploads = {};
-  bool _isImageUploading = false;
-
+  bool _isLoading = false; // For post submission AND initial data fetch
+  bool _isImageUploading = false; // For image upload specifically
 
   @override
   void dispose() {
@@ -47,6 +48,23 @@ class _PostState extends State<PostScreen> {
   }
 
   Future<void> _fetchPostById() async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                _fetchPostById(); // Retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       _isLoading = true;
     });
@@ -54,13 +72,13 @@ class _PostState extends State<PostScreen> {
     final String url = 'https://www.savieshclub.com/restapi/vendor/getPostById.php?post_id=${widget.postId}';
 
     try {
-      final response = await http.get(Uri.parse(url),
-          headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-cache',
-            'Pragma': 'no-cache',
-            'Expires': '0',
-          });
+      final response = await http.get(Uri.parse(url), headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      });
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['status'] == 'success') {
@@ -70,10 +88,15 @@ class _PostState extends State<PostScreen> {
             _selectedCategory = postData['post_type']?.toLowerCase() == 'event' ? 'Event' : 'News';
             mediaUrl = postData['media_url']?.isNotEmpty == true ? postData['media_url'] : null;
           });
+        } else {
+          _showErrorSnackBar("Failed to load post: ${data['message']}");
         }
+      } else {
+        _showErrorSnackBar("Failed to load post. Status code: ${response.statusCode}");
       }
     } catch (e) {
-      print("❌ Error: $e");
+      print("❌ Error fetching post: $e");
+      _showErrorSnackBar("An error occurred while fetching post data.");
     } finally {
       setState(() {
         _isLoading = false;
@@ -82,6 +105,23 @@ class _PostState extends State<PostScreen> {
   }
 
   Future<void> editPost() async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                editPost(); // Retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       _isLoading = true;
     });
@@ -106,7 +146,7 @@ class _PostState extends State<PostScreen> {
         _showDialog(
           context,
           title: 'Success',
-          content: 'Post Edit  successfully!',
+          content: 'Post Edit successfully!',
           onOkay: () {
             Navigator.push(
               context,
@@ -130,8 +170,25 @@ class _PostState extends State<PostScreen> {
   }
 
   Future<void> _postContent() async {
-    if (_captionController.text.isEmpty && _selectedMedia == null) {
+    if (_captionController.text.isEmpty && _selectedMedia == null && mediaUrl == null) {
       _showErrorSnackBar("Please add a description or select media.");
+      return;
+    }
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                _postContent(); // Retry
+              },
+            ),
+          ),
+        );
+      }
       return;
     }
 
@@ -147,16 +204,24 @@ class _PostState extends State<PostScreen> {
       _isLoading = true;
     });
 
-    String? uploadedUrl = mediaUrl;
+    String? finalMediaUrl = mediaUrl;
+
     if (_selectedMedia != null) {
-      uploadedUrl = await _uploadImage(File(_selectedMedia!.path));
+      finalMediaUrl = await _uploadImage(File(_selectedMedia!.path));
+      if (finalMediaUrl == null) {
+        _showErrorSnackBar("Failed to upload image. Please try again.");
+        setState(() {
+          _isLoading = false;
+        });
+        return;
+      }
     }
 
     final requestBody = jsonEncode({
       "user_id": vendorId,
       "title": "My Post",
       "content": _captionController.text,
-      "media_url": uploadedUrl ?? '',
+      "media_url": finalMediaUrl ?? '',
       "post_type": _selectedCategory,
     });
 
@@ -177,7 +242,7 @@ class _PostState extends State<PostScreen> {
           onOkay: () {
             Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => DashBoardScreen(initialIndex: 2),),
+              MaterialPageRoute(builder: (context) => DashBoardScreen(initialIndex: 2)),
             );
           },
         );
@@ -195,15 +260,12 @@ class _PostState extends State<PostScreen> {
   }
 
   Future<String?> _uploadImage(File image) async {
-    final uploadId = DateTime.now().millisecondsSinceEpoch.toString(); // Unique ID
-
     setState(() {
-      _ongoingUploads.add(uploadId);
-      _isImageUploading = true;
+      _isImageUploading = true; // Start image upload loader
     });
 
     try {
-      // ✅ Decode and fix orientation
+      // Decode and fix orientation
       final bytes = await image.readAsBytes();
       final originalImage = img.decodeImage(Uint8List.fromList(bytes));
       if (originalImage == null) {
@@ -214,7 +276,7 @@ class _PostState extends State<PostScreen> {
       final fixedImage = img.bakeOrientation(originalImage);
       final fixedBytes = Uint8List.fromList(img.encodeJpg(fixedImage));
 
-      // 📁 Save fixed image to temporary file
+      // Save fixed image to temporary file
       final tempDir = image.parent;
       final fixedImageFile = await File(
         '${tempDir.path}/fixed_${DateTime.now().millisecondsSinceEpoch}.jpg',
@@ -232,17 +294,21 @@ class _PostState extends State<PostScreen> {
       return data['status'] == 'success' ? data['data']['url'] : null;
     } catch (e) {
       print("🔥 Error uploading image: $e");
+      return null; // Return null on error
     } finally {
       setState(() {
-        _ongoingUploads.remove(uploadId);
-        _isImageUploading = _ongoingUploads.isNotEmpty;
+        _isImageUploading = false; // End image upload loader
       });
     }
-
-    return null;
   }
 
+
   void _handlePost() {
+    if (_isImageUploading) {
+      // Prevent post if image is still uploading
+      _showErrorSnackBar("Please wait for the image to finish uploading.");
+      return;
+    }
     if (widget.postId != null) {
       editPost();
     } else {
@@ -392,7 +458,8 @@ class _PostState extends State<PostScreen> {
   }
 
   Future<void> _pickMedia(ImageSource source) async {
-    setState(() => _isLoading = true);
+    // Only set _isImageUploading to true here. _isLoading will be managed by _postContent or editPost.
+    setState(() => _isImageUploading = true); // Indicate image picking is in progress
 
     final XFile? media = await _picker.pickImage(source: source);
     if (media != null) {
@@ -401,14 +468,41 @@ class _PostState extends State<PostScreen> {
       final uploadedUrl = await _uploadImage(File(media.path));
       if (uploadedUrl != null) {
         setState(() => mediaUrl = uploadedUrl);
+      } else {
+        _showErrorSnackBar("Failed to upload image.");
       }
     }
+    setState(() => _isImageUploading = false); // Image picking/upload process finished
+  }
 
-    setState(() => _isLoading = false);
+  Widget _buildLoadingOverlay() {
+    // Show overlay if either general loading or image uploading is true
+    return (_isLoading || _isImageUploading)
+        ? Positioned.fill(
+      child: Container(
+        color: Colors.black54, // Semi-transparent overlay
+        child: const Center(
+          child: CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFEEB89)),
+          ),
+        ),
+      ),
+    )
+        : const SizedBox.shrink(); // Hide if not loading
   }
 
   @override
   Widget build(BuildContext context) {
+    // Determine if the "Add Post" button should be disabled
+    final bool isButtonDisabled = _isLoading || _isImageUploading;
+
+    // Define button colors and text styles
+    final List<Color> buttonGradientColors = isButtonDisabled
+        ? [Colors.grey.shade700, Colors.grey.shade600, Colors.grey.shade700]
+        : [const Color(0xFFB27B2B), const Color(0xFFFFEC8A), const Color(0xFFB37C2C)];
+
+    final Color buttonTextColor = isButtonDisabled ? Colors.white54 : const Color(0xFF545454);
+
     return Scaffold(
       backgroundColor: const Color(0xFF101010),
       resizeToAvoidBottomInset: true,
@@ -594,21 +688,17 @@ class _PostState extends State<PostScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: GestureDetector(
-                  onTap: _isLoading ? null : _handlePost,
+                  onTap: isButtonDisabled ? null : _handlePost, // Disable tap when loading
                   child: Container(
                     height: 49,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(14),
-                      gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFFB27B2B),
-                          Color(0xFFFFEC8A),
-                          Color(0xFFB37C2C),
-                        ],
+                      gradient: LinearGradient(
+                        colors: buttonGradientColors,
                       ),
                     ),
-                    child: _isLoading
+                    child: _isLoading && !_isImageUploading // Show loader specific to post submission (if not already showing for image)
                         ? const SizedBox(
                       height: 22,
                       width: 22,
@@ -619,8 +709,8 @@ class _PostState extends State<PostScreen> {
                     )
                         : Text(
                       widget.postId != null ? 'Update Post' : 'Add Post',
-                      style: const TextStyle(
-                        color: Color(0xFF545454),
+                      style: TextStyle(
+                        color: buttonTextColor,
                         fontSize: 16,
                         fontFamily: 'Poppins',
                         fontWeight: FontWeight.w600,
@@ -630,7 +720,8 @@ class _PostState extends State<PostScreen> {
                 ),
               ),
             ),
-          )
+          ),
+          _buildLoadingOverlay(), // The centralized loading overlay
         ],
       ),
     );

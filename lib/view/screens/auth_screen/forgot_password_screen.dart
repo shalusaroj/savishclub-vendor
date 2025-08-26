@@ -4,10 +4,12 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:savishclub_vendor/view/screens/auth_screen/otp_screen.dart';
 
+import '../../../widgets/NoInternetScreen.dart';
 import '../../../widgets/backbutton.dart';
 import '../../../widgets/coloors.dart';
 import '../../../widgets/header_container.dart';
 import '../../../widgets/password_form_card.dart';
+import '../helper/hasInternetConnection.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -30,6 +32,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _sendOtp() async {
     if (!_formKey.currentState!.validate()) return;
+
+    if (!await hasInternetConnection()) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoInternetScreen(
+            onRetry: () {
+              Navigator.pop(context);  // Close NoInternetScreen
+              _sendOtp();              // Retry OTP
+            },
+          ),
+        ),
+      );
+      return;
+    }
 
     setState(() {
       isLoading = true; // Show loading indicator
@@ -65,8 +82,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             onOkay: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const OtpScreen()),
+                MaterialPageRoute(builder: (_) => OtpScreen(email: email)),
               );
+
             },
           );
         } else {

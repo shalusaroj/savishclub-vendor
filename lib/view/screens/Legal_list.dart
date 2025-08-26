@@ -3,10 +3,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/legal_query_card.dart';
 import '../../widgets/legal_support_bottom_bar.dart';
 import 'dashbord.dart';
+import 'helper/hasInternetConnection.dart';
 
 class LegalSupportListScreen extends StatefulWidget {
   @override
@@ -47,6 +49,23 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
   }
 
   Future<void> fetchLegalQueries() async {
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context); // Close the NoInternetScreen
+                fetchLegalQueries();    // Retry fetch
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? vendorId = prefs.getString('vendor_id');
 
@@ -76,7 +95,6 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
       'Expires': '0',
     };
 
-    // 👇 Print full request details
     print("📤 Request URL: $url");
     print("📤 Request Headers: $headers");
 
@@ -118,12 +136,14 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
   @override
   Widget build(BuildContext context) {
       return  WillPopScope(
-      onWillPop: () async {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (context) => DashBoardScreen()),
-        );
-        return false;
-      },
+        onWillPop: () async {
+          // Navigate to Dashboard when device back button is pressed
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => DashBoardScreen()),
+          );
+          return false;
+        },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: Padding(
@@ -159,7 +179,7 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
               Expanded(
                 child: Center(
                   child: isLoading
-                      ? const CircularProgressIndicator()
+                      ? const CircularProgressIndicator(color: Color(0xFFFEEB89))
                       : error != null
                       ? Text("Error: $error", style: const TextStyle(color: Colors.red))
                       : queries.isEmpty
@@ -194,7 +214,7 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
                       } else {
                         return const Padding(
                           padding: EdgeInsets.symmetric(vertical: 16),
-                          child: Center(child: CircularProgressIndicator()),
+                          child: Center(child: CircularProgressIndicator(color: Color(0xFFFEEB89))),
                         );
                       }
                     },

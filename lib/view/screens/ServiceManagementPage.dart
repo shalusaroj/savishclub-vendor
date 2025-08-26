@@ -3,26 +3,27 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:savishclub_vendor/widgets/coloors.dart';
 import 'package:savishclub_vendor/view/screens/add_services.dart';
-
+import '../../widgets/NoInternetScreen.dart';
 import '../../widgets/backbutton.dart';
 import '../../widgets/listtab.dart';
 import '../../widgets/sechbutton.dart';
+import 'helper/hasInternetConnection.dart';
 
-// --- Service Model ---
-// This model helps parse the JSON response from the API for services
+
 class Service {
   final int id;
   final String serviceName;
   final String subheading;
   final String image;
-  int stock; // Can be updated
-  String approvalStatus; // Can be updated
-  String? approvalRemarks; // New: Nullable field for rejection reason
-  int serviceOrder; // Can be updated
+  int stock;
+  String approvalStatus;
+  String? approvalRemarks;
+  int serviceOrder;
   final int merchantId;
   final int groupId;
-  final double price; // Selling price (d_price in API)
-  final double rprice; // Regular price (r_price in API)
+  final double rprice;
+  final double sprice;
+  String? feature;
 
   Service({
     required this.id,
@@ -31,16 +32,16 @@ class Service {
     required this.image,
     required this.stock,
     required this.approvalStatus,
-    this.approvalRemarks, // Made nullable
+    this.approvalRemarks,
     required this.serviceOrder,
     required this.merchantId,
     required this.groupId,
-    required this.price,
     required this.rprice,
+    required this.sprice,
+    required this.feature,
   });
 
   factory Service.fromJson(Map<String, dynamic> json) {
-    // Safely parse 'quantity' from String to int, defaulting to 0 if null or invalid
     final int parsedStock = int.tryParse(json['quantity']?.toString() ?? '0') ?? 0;
 
     return Service(
@@ -54,31 +55,32 @@ class Service {
       serviceOrder: json['service_order'] as int? ?? 0,
       merchantId: json['vendorid'] as int,
       groupId: json['groupId'] as int,
-      price: (json['d_price'] as num?)?.toDouble() ?? 0.0,
       rprice: (json['r_price'] as num?)?.toDouble() ?? 0.0,
+      sprice: (json['d_price'] as num?)?.toDouble() ?? 0.0, // backend might send it as d_price
+      feature: json['feature'] as String?,
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       'id': id,
-      'product': serviceName,
-      'subheading': subheading,
+      'servicename': serviceName,
+      'content1': subheading,
       'image': image,
-      'stock': stock,
+      'quantity': stock,
       'approval_status': approvalStatus,
-      'approval_remarks': approvalRemarks, // Include in toJson
-      'product_order': serviceOrder,
-      'merchant_id': merchantId,
+      'approval_remarks': approvalRemarks,
+      'service_order': serviceOrder,
+      'vendorid': merchantId,
       'groupId': groupId,
-      'sprice': price,
+      'd_price': sprice,
       'rprice': rprice,
+      'feature': feature,
     };
   }
 }
 
-// --- NotchedCardShape (Reused from Product Management Page) ---
-/// A custom ShapeBorder that creates a card with rounded corners and a top-center notch.
+
 class NotchedCardShape extends RoundedRectangleBorder {
   final double notchWidth;  // Total width of the notch
   final double notchHeight; // Total height (depth) of the notch
@@ -201,278 +203,245 @@ class NotchedCardShape extends RoundedRectangleBorder {
   }
 }
 
-// --- Service Card Widget ---
 class ServiceCard extends StatelessWidget {
   final Service service;
   final double cardWidth;
-  final bool isStockEditable; // Parameter to control stock editability
-  final TextEditingController? stockController; // Controller for stock input
-  final Function(int serviceId, String newValue)? onStockChanged; // Callback for stock changes
-  final bool showApprovalStatus; // New: Parameter to show approval status
+  final bool isStockEditable;
+  final TextEditingController? stockController;
+  final Function(int serviceId, String newValue)? onStockChanged;
+  final bool showApprovalStatus;
+  final VoidCallback onDelete;
+  final bool showDeleteIcon;
+  final VoidCallback? onLongPress;
+
 
   const ServiceCard({
     Key? key,
     required this.service,
+    required this.onDelete,
     this.cardWidth = 180,
     this.isStockEditable = false,
     this.stockController,
     this.onStockChanged,
-    this.showApprovalStatus = false, // Default to false
+    this.showApprovalStatus = false,
+    this.showDeleteIcon = false,        // <-- add this
+    this.onLongPress,                   // <-- and this
   }) : super(key: key);
+
+
+
+
+
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: cardWidth, // Width constraint only
-      margin: const EdgeInsets.all(4.0),
-      child: Stack(
-        children: [
-          // Outer gradient border
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.rectangle,
-                borderRadius: BorderRadius.circular(15.0),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.yellowHead,
-                    AppColors.yellowLight,
-                  ],
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: CustomPaint(
-                painter: _NotchBorderPainter(
-                  notchWidth: 50.0,
-                  notchHeight: 18.0,
-                  notchInnerCornerRadius: 10.0,
-                  borderRadius: BorderRadius.circular(15.0),
-                  strokeWidth: 2.0,
-                ),
-              ),
-            ),
-          ),
+    return GestureDetector(
+      onLongPress: onLongPress,
 
-          // Card content
-          Positioned.fill(
-            child: Padding(
-              padding: const EdgeInsets.all(2.0),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColors.charcoalDark,
-                  borderRadius: BorderRadius.circular(15.0),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: Stack(
+          children: [
+            Container(
+              width: double.infinity,
+              decoration: ShapeDecoration(
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0x5BD4AD55)),
+                  borderRadius: BorderRadius.circular(15),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min, // <-- Important to allow height to adjust
-                  children: [
-                    // Image section
-                    AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(13.0)),
-                        child: Image.network(
-                          service.image,
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          errorBuilder: (context, error, stackTrace) {
-                            return Image.network(
-                              'https://placehold.co/200x150/2C2C2C/FFFFFF?text=No+Image',
-                              fit: BoxFit.cover,
-                              width: double.infinity,
-                            );
-                          },
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(15),
+                        topRight: Radius.circular(15),
+                      ),
+                      child: (service.image.isEmpty)
+                          ? Container(
+                        color: Colors.grey[400],
+                        child: const Icon(Icons.shopping_bag, size: 80, color: Color(0xFFB27B2B)),
+                      )
+                          : Image.network(
+                        service.image,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          color: Colors.grey[400],
+                          child: const Icon(Icons.shopping_bag, size: 50, color: Color(0xFFB27B2B)),
                         ),
                       ),
                     ),
-
-                    // Details section
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            service.serviceName,
-                            style: const TextStyle(
-                              color: AppColors.yellowHead,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          service.serviceName,
+                          style: const TextStyle(
+                            color: Color(0xFF303030),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
                           ),
-                          Text(
-                            service.subheading,
-                            style: const TextStyle(
-                              color: AppColors.greyLight,
-                              fontSize: 12,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          service.subheading,
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 12,
                           ),
-                          const SizedBox(height: 4),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '₹${service.price}',
-                                style: const TextStyle(
-                                  color: AppColors.yellowHead,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              isStockEditable && stockController != null
-                                  ? SizedBox(
-                                width: 60,
-                                child: TextFormField(
-                                  controller: stockController,
-                                  keyboardType: TextInputType.number,
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(
-                                    color: service.stock > 0 ? AppColors.yellowHead : Colors.red,
-                                    fontSize: 12,
-                                  ),
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.symmetric(vertical: 4.0, horizontal: 0),
-                                    border: InputBorder.none,
-                                    hintText: 'Stock',
-                                    hintStyle: TextStyle(color: AppColors.greyLight),
-                                  ),
-                                  onChanged: (value) {
-                                    onStockChanged?.call(service.id, value);
-                                  },
-                                ),
-                              )
-                                  : Text(
-                                'Stock: ${service.stock}',
-                                style: TextStyle(
-                                  color: service.stock > 0 ? AppColors.yellowHead : Colors.red,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (showApprovalStatus) ...[
-                            const SizedBox(height: 8),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
                             Text(
-                              'Status: ${service.approvalStatus}',
-                              style: TextStyle(
-                                color: service.approvalStatus == 'approved'
-                                    ? AppColors.greenSolid
-                                    : service.approvalStatus == 'rejected'
-                                    ? Colors.red
-                                    : AppColors.greyLight,
-                                fontSize: 12,
+                              '₹${service.rprice}',
+                              style: const TextStyle(
+                                color: Color(0xFF545454),
+                                fontSize: 16,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '₹${service.sprice}',
+                              style: const TextStyle(
+                                color: Colors.green,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            if (service.approvalStatus == 'rejected' &&
-                                service.approvalRemarks?.isNotEmpty == true)
-                              Text(
-                                'Reason: ${service.approvalRemarks}',
-                                style: const TextStyle(
-                                  color: Colors.redAccent,
-                                  fontSize: 11,
-                                  fontStyle: FontStyle.italic,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
                           ],
-                          const SizedBox(height: 8),
-                          GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => AddServicesScreen(serviceId: service.id),
-                                ),
-                              );
-                            },
-                            child: Container(
-                              height: 49,
-                              width: double.infinity,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(36),
-                                gradient: const LinearGradient(
-                                  colors: [
-                                    Color(0xFFB27B2B),
-                                    Color(0xFFFFEC8A),
-                                    Color(0xFFB37C2C),
-                                  ],
-                                ),
+                        ),
+                        const SizedBox(height: 6),
+                        isStockEditable && stockController != null
+                            ? SizedBox(
+                          width: 60,
+                          height: 25,
+                          child: TextFormField(
+                            controller: stockController,
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.grey, fontSize: 12),
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(vertical: 4.0),
+                              hintText: 'Add Stock',
+                              border: OutlineInputBorder(),
+                              enabledBorder: OutlineInputBorder(
+                                borderSide: BorderSide(color: Colors.orange),
                               ),
-                              child: const FittedBox(
-                                child: Text(
-                                  'Edit Service',
-                                  style: TextStyle(
-                                    color: Color(0xFF545454),
-                                    fontSize: 16,
-                                    fontFamily: 'Urbanist',
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              focusedBorder: OutlineInputBorder(
+                                borderSide: BorderSide(color: Colors.orange, width: 2.0),
+                              ),
+                            ),
+                            onChanged: (value) => onStockChanged?.call(service.id, value),
+                          ),
+                        )
+                            : Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF03B60C),
+                            borderRadius: BorderRadius.circular(6.83),
+                          ),
+                          child: Text(
+                            '${service.stock} in stock',
+                            style: const TextStyle(color: Colors.white, fontSize: 10),
+                          ),
+                        ),
+                        if (showApprovalStatus) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Status: ${service.approvalStatus}',
+                            style: TextStyle(
+                              color: service.approvalStatus == 'approved'
+                                  ? Colors.green
+                                  : service.approvalStatus == 'rejected'
+                                  ? Colors.red
+                                  : Colors.grey,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (service.approvalStatus == 'rejected' && service.approvalRemarks?.isNotEmpty == true)
+                            Text(
+                              'Reason: ${service.approvalRemarks}',
+                              style: const TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 11,
+                                fontStyle: FontStyle.italic,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
+                        const SizedBox(height: 10),
+                        GestureDetector(
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => AddServicesScreen(serviceId: service.id),
+                            ),
+                          ),
+                          child: Container(
+                            width: double.infinity,
+                            height: 30,
+                            decoration: ShapeDecoration(
+                              gradient: const LinearGradient(
+                                colors: [
+                                  Color(0xFFB27B2B),
+                                  Color(0xFFFFEC8A),
+                                  Color(0xFFB37C2C),
+                                ],
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                            ),
+                            child: const Center(
+                              child: Text(
+                                'Edit Service',
+                                style: TextStyle(
+                                  color: Color(0xFF545454),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+
+          ],
+        ),
       ),
     );
   }
 
-
 }
 
-// --- Helper CustomPainter for clipping the gradient (Reused) ---
-class _NotchBorderPainter extends CustomPainter {
-  final double notchWidth;
-  final double notchHeight;
-  final double notchInnerCornerRadius;
-  final BorderRadius borderRadius;
-  final double strokeWidth;
-
-  _NotchBorderPainter({
-    required this.notchWidth,
-    required this.notchHeight,
-    required this.notchInnerCornerRadius,
-    required this.borderRadius,
-    required this.strokeWidth,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
-    final path = NotchedCardShape(
-      borderRadius: borderRadius,
-      notchWidth: notchWidth,
-      notchHeight: notchHeight,
-      notchInnerCornerRadius: notchInnerCornerRadius,
-      side: BorderSide(width: strokeWidth),
-    ).getOuterPath(rect);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return false;
-  }
-}
-
-// --- Main Service Management Page ---
 class ServiceManagementPage extends StatefulWidget {
   final String vendorId;
   final int groupId;
@@ -492,13 +461,57 @@ class _ServiceManagementPageState extends State<ServiceManagementPage> with Sing
   List<Service> _activeServices = [];
   List<Service> _outOfStockServices = [];
   List<Service> _draftServices = [];
+  Set<int> _deleteModeServiceIds = {};
+  bool _isDeleteMode = false;
+
 
   // Map to hold TextEditingControllers for editable stock fields
   final Map<int, TextEditingController> _stockControllers = {};
   // Map to hold pending stock updates (serviceId -> newStockValue)
   final Map<int, int> _pendingStockUpdates = {};
+  bool _isSubmitting = false; // Declare at state level
 
-  // API Endpoints for Services
+  Future<void> _deleteService(String serviceId) async { // Keeping String serviceId as discussed earlier
+    final url = Uri.parse('https://www.savieshclub.com/restapi/vendor/deleteService.php?id=$serviceId');
+
+    try {
+      final response = await http.delete(url);
+
+      if (response.statusCode == 200) {
+        print("Service deleted successfully");
+
+
+
+        // ---
+        // Replaced SnackBar with your custom dialog for success
+        _showDialog(
+          context,
+          title: 'Success!',
+          content: 'Service deleted successfully.',
+          onOkay: () {
+            _fetchServices();
+            // You can add additional actions here after the user dismisses the success dialog
+            // For example, navigate to another screen or refresh data in a specific way.
+          },
+        );
+        // ---
+
+      } else {
+        print("Failed to delete service. Status: ${response.statusCode}, Body: ${response.body}");
+        // Continue to show a SnackBar for errors
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to delete service: ${response.statusCode}')),
+        );
+      }
+    } catch (e) {
+      print("Error deleting service: $e");
+      // Continue to show a SnackBar for network/other errors
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error deleting service: $e')),
+      );
+    }
+  }
+
   static const String _baseUrl = 'https://www.savieshclub.com/restapi/vendor/';
   String get _getServicesUrl => '${_baseUrl}getServicesByVendorAndGroup.php?vendorid=${widget.vendorId}&groupid=${widget.groupId}';
   String get _updateServiceOrderUrl => '${_baseUrl}updateServiceOrder.php';
@@ -525,14 +538,35 @@ class _ServiceManagementPageState extends State<ServiceManagementPage> with Sing
     super.dispose();
   }
 
-  // --- API Calls ---
   Future<void> _fetchServices() async {
+
+    if (!await hasInternetConnection()) {
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NoInternetScreen(
+              onRetry: () {
+                Navigator.pop(context);
+                _fetchServices(); // Retry
+              },
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
+
+      print('Sending GET request to: $_getServicesUrl');
+      print('Request Headers: $headers');
+
       final response = await http.get(Uri.parse(_getServicesUrl),headers: headers);
       print('Raw API Response Body: ${response.body}'); // Log raw response
 
@@ -646,7 +680,7 @@ class _ServiceManagementPageState extends State<ServiceManagementPage> with Sing
     final List<Map<String, dynamic>> servicesPayload = _pendingStockUpdates.entries.map((entry) {
       return {
         "service_id": entry.key,
-        "stock": entry.value, // Use the updated stock value from _pendingStockUpdates
+        "stock": entry.value,
       };
     }).toList();
 
@@ -667,11 +701,19 @@ class _ServiceManagementPageState extends State<ServiceManagementPage> with Sing
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> responseData = json.decode(response.body);
+
         if (responseData['status'] == 'success') {
-          _showMessage('Service stock updated successfully!');
-          // Clear pending updates and re-fetch to reflect changes
           _pendingStockUpdates.clear();
-          _fetchServices();
+
+          // ✅ Show success dialog
+          _showDialog(
+            context,
+            title: 'Success',
+            content: 'Service stock updated successfully!',
+            onOkay: () {
+              _fetchServices(); // Re-fetch data
+            },
+          );
         } else {
           _showMessage(responseData['message'] ?? 'Failed to bulk update stock.');
         }
@@ -682,6 +724,93 @@ class _ServiceManagementPageState extends State<ServiceManagementPage> with Sing
       _showMessage('Network error bulk updating stock: $e');
     }
   }
+
+  void _showDialog(
+      BuildContext context, {
+        required String title,
+        required String content,
+        VoidCallback? onOkay,
+      }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent tap outside to dismiss
+      builder: (context) {
+        return WillPopScope(
+          onWillPop: () async => false, // Disable back button
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              width: 265,
+              padding: const EdgeInsets.all(20),
+              decoration: ShapeDecoration(
+                color: const Color(0xFF101010),
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(width: 0.5, color: Color(0xFFFEEB89)),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    color: Color(0x3F000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Color(0xFFFEEB89),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      if (onOkay != null) onOkay();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.black,
+                      backgroundColor: const Color(0xFFFEEB89),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'OK',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
 
   // Callback from ServiceCard when stock is changed
   void _handleStockChange(int serviceId, String newValue) {
@@ -702,21 +831,21 @@ class _ServiceManagementPageState extends State<ServiceManagementPage> with Sing
   }
 
   // --- Reorder Logic for Grid (Conceptual for GridView.builder) ---
-  void _onReorder(int oldIndex, int newIndex, List<Service> currentList) {
-    setState(() {
-      if (newIndex > oldIndex) {
-        newIndex -= 1;
-      }
-      final Service item = currentList.removeAt(oldIndex);
-      currentList.insert(newIndex, item);
-      // Update serviceOrder locally before sending to API
-      for (int i = 0; i < currentList.length; i++) {
-        currentList[i].serviceOrder = i + 1;
-      }
-    });
-    // Call API to update order after local change
-    _updateServiceOrder(currentList);
-  }
+  // void _onReorder(int oldIndex, int newIndex, List<Service> currentList) {
+  //   setState(() {
+  //     if (newIndex > oldIndex) {
+  //       newIndex -= 1;
+  //     }
+  //     final Service item = currentList.removeAt(oldIndex);
+  //     currentList.insert(newIndex, item);
+  //     // Update serviceOrder locally before sending to API
+  //     for (int i = 0; i < currentList.length; i++) {
+  //       currentList[i].serviceOrder = i + 1;
+  //     }
+  //   });
+  //   // Call API to update order after local change
+  //   _updateServiceOrder(currentList);
+  // }
 
   void _filterProducts({String? searchQuery}) {
     _activeServices = [];
@@ -746,7 +875,6 @@ class _ServiceManagementPageState extends State<ServiceManagementPage> with Sing
     _draftServices.sort((a, b) => a.id.compareTo(b.id));
   }
 
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -755,16 +883,13 @@ class _ServiceManagementPageState extends State<ServiceManagementPage> with Sing
         mainAxisAlignment: MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-
-          SizedBox(height: 60,),
-
-
+          const SizedBox(height: 60),
           Padding(
-            padding: const EdgeInsets.only(left: 18.0, right: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 18.0),
             child: Row(
               children: [
-                BackButtonWidget(),
-                Spacer(),
+                const BackButtonWidget(),
+                const Spacer(),
                 SearchButtonWidget(
                   onSearch: (query) {
                     setState(() {
@@ -775,87 +900,297 @@ class _ServiceManagementPageState extends State<ServiceManagementPage> with Sing
               ],
             ),
           ),
-          SizedBox(height: 30,),
-
-
+          const SizedBox(height: 30),
           ListTab(
             tabController: _tabController,
             tabs: const ['Active', 'Out of Stock', 'Draft'],
           ),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            height: 60,
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: IgnorePointer(
+              ignoring: !_isDeleteMode, // disables interaction when not dragging
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 300),
+                opacity: _isDeleteMode ? 1.0 : 0.0,
+                child: Center(
+                  child: DragTarget<Service>(
+                    onWillAccept: (data) => true,
+                    onAccept: (service) async {
+                      final confirm = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => Theme( // Wrap with Theme widget
+                          data: Theme.of(context).copyWith(
+                            dialogBackgroundColor: Colors.black, // Black background
+                            // You might need to set text themes explicitly for title/content
+                            textTheme: Theme.of(context).textTheme.copyWith(
+                              titleMedium:  TextStyle(color: AppColors.yellowHead), // For AlertDialog title
+                              bodyMedium: const TextStyle(color: AppColors.yellowHead), // For AlertDialog content
+                            ),
+                          ),
+                          child: AlertDialog(
+                            title:  Text('Confirm Deletion',style: TextStyle(fontSize: 16,color: Colors.white),),
+                            content: Text(
+                                'Are you sure you want to delete "${service.serviceName}"?'),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, false),
+                                child: const Text('No', style: TextStyle(color: Colors.white)), // Explicitly set text color
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: const Text('Yes',
+                                    style: TextStyle(color:AppColors.yellowHead)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
 
+                      if (confirm == true) {
+                        await _deleteService(service.id.toString());                      }
+                    },
+                    builder: (context, candidateData, rejectedData) {
+                      return Container(
+                        width: 100,
+                        height: 100,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            colors: [
+                              Color(0xFFB27B2B),
+                              Color(0xFFFFEC8A),
+                              Color(0xFFB37C2C),
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.delete_outline_rounded,
+                          color: candidateData.isNotEmpty ? Colors.red : Colors.grey,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppColors.yellowHead))
+                ? const Center(
+                child: CircularProgressIndicator(color: AppColors.yellowHead))
                 : _errorMessage != null
                 ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
-                child: Text(
-                  'Error: $_errorMessage\nTap to retry',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.red, fontSize: 16),
+                child: GestureDetector(
+                  onTap: _fetchServices, // Tap to retry
+                  child: Text(
+                    'Error: $_errorMessage\nTap to retry',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: Colors.red, fontSize: 16),
+                  ),
                 ),
               ),
             )
                 : TabBarView(
               controller: _tabController,
               children: [
-                _buildServiceGrid(_activeServices, 'Active'),
-                _buildServiceGrid(_outOfStockServices, 'Out of Stock'),
-                _buildServiceGrid(_draftServices, 'Draft'), // Pass tab name
+                _buildServiceGrid(
+                  _activeServices,
+                  'Active',
+                ),
+                _buildServiceGrid(
+                  _outOfStockServices,
+                  'Out of Stock',
+                ),
+                _buildServiceGrid(
+                  _draftServices,
+                  'Draft',
+                ),
               ],
             ),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _bulkUpdateServiceStock, // Call the bulk update function
-        backgroundColor: AppColors.yellowHead,
-        child: const Icon(Icons.save, color: Colors.black), // Changed icon to save
-        tooltip: 'Save Stock Changes',
+      floatingActionButton: GestureDetector(
+        onTap: _isSubmitting
+            ? null
+            : () async {
+          setState(() => _isSubmitting = true);
+          await _bulkUpdateServiceStock();
+          setState(() => _isSubmitting = false);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [
+                Color(0xFFB27B2B),
+                Color(0xFFFFEC8A),
+                Color(0xFFB37C2C),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: _isSubmitting
+              ? const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.black),
+            ),
+          )
+              : const Icon(Icons.save, color: Colors.black),
+        ),
       ),
     );
   }
 
   Widget _buildServiceGrid(List<Service> services, String tabName) {
     if (services.isEmpty) {
-      return Center(
-        child: Text(
-          'No services in this category.',
-          style: TextStyle(color: AppColors.greyLight, fontSize: 16),
-        ),
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Image.asset("assets/images/noproduct.png"),
+          const SizedBox(height: 4),
+          const Text(
+            'No services in this group.',
+            style: TextStyle(color: AppColors.yellowHead, fontSize: 16),
+          ),
+        ],
       );
     }
+
+    // Define a consistent size for the ServiceCard.
+    // Based on `childAspectRatio: 0.50` and `maxCrossAxisExtent: 250`,
+    // if width is 180 (cardWidth), the ideal height for the grid item cell would be 360 (180 / 0.5).
+    // The actual ServiceCard might not fill the entire cell, but for feedback/childWhenDragging,
+    // we need a concrete size. Adjust this `serviceCardHeight` based on your `ServiceCard`'s actual rendering
+    // when its width is 180. You might need to run your app and inspect the ServiceCard's height.
+    const double serviceCardWidth = 180.0;
+    const double serviceCardHeight = 360.0; // <--- IMPORTANT: ADJUST THIS VALUE to your ServiceCard's actual height
+
     return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 40),
+      physics: const BouncingScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 250, // width of each card
+        maxCrossAxisExtent: 250,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 0.56, // you can tweak this
+        childAspectRatio: 0.50, // This implies height is twice the width
       ),
-      padding: const EdgeInsets.all(10.0),
       itemCount: services.length,
       itemBuilder: (BuildContext context, int index) {
         final service = services[index];
         final bool isStockEditable = tabName == 'Out of Stock';
         final bool showApprovalInfo = tabName == 'Draft';
         TextEditingController? controller;
+
         if (isStockEditable) {
           controller = _stockControllers.putIfAbsent(
             service.id,
                 () => TextEditingController(text: service.stock.toString()),
           );
         }
-        return ServiceCard(
-          key: ValueKey(service.id),
-          service: service,
-          cardWidth: 180,
-          isStockEditable: isStockEditable, // Corrected from isEditable
-          stockController: controller,
-          onStockChanged: _handleStockChange,
-          showApprovalStatus: showApprovalInfo, // Pass the new parameter
+
+        return LongPressDraggable<Service>(
+          data: service,
+          onDragStarted: () {
+            setState(() {
+              _isDeleteMode = true;
+            });
+          },
+          onDragEnd: (_) {
+            setState(() {
+              _isDeleteMode = false;
+            });
+          },
+          feedback: Material(
+            color: Colors.transparent,
+            child: SizedBox( // FIXED: Wrap with SizedBox to give it a definite size
+              width: serviceCardWidth,
+              height: serviceCardHeight-15,
+              child: Opacity(
+                opacity: 0.8,
+                child: ServiceCard(
+                  service: service,
+                  cardWidth: serviceCardWidth,
+                  isStockEditable: false,
+                  showDeleteIcon: false,
+                  onDelete: () {},
+                ),
+              ),
+            ),
+          ),
+          childWhenDragging: SizedBox( // FIXED: Wrap with SizedBox to give it a definite size
+            width: serviceCardWidth,
+            height: serviceCardHeight-15,
+            child: Opacity(
+              opacity: 0.3,
+              child: ServiceCard(
+                service: service,
+                cardWidth: serviceCardWidth,
+                isStockEditable: isStockEditable,
+                stockController: controller,
+                showApprovalStatus: showApprovalInfo,
+                showDeleteIcon: false,
+                onDelete: () {},
+              ),
+            ),
+          ),
+          child: AnimatedPadding(
+            duration: const Duration(milliseconds: 200),
+            padding: EdgeInsets.only(top: _isDeleteMode ? 4 : 0),
+            child: ServiceCard(
+              key: ValueKey(service.id),
+              service: service,
+              cardWidth: serviceCardWidth,
+              isStockEditable: isStockEditable,
+              stockController: controller,
+              onStockChanged: _handleStockChange,
+              showApprovalStatus: showApprovalInfo,
+              showDeleteIcon: _deleteModeServiceIds.contains(service.id),
+              onDelete: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text("Delete Service"),
+                    content: const Text(
+                        "Are you sure you want to delete this service?"),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text("Cancel"),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text("Delete",
+                            style: TextStyle(color: Colors.red)),
+                      ),
+                    ],
+                  ),
+                );
+
+                if (confirm == true) {
+                  await _deleteService(service.id.toString());                  // No need to manually remove from these lists, _deleteService calls _filterProducts
+                  // setState() will be handled by _deleteService -> _filterProducts -> setState
+                }
+              },
+            ),
+          ),
         );
       },
     );
   }
+
 }

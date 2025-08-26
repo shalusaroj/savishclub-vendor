@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:savishclub_vendor/widgets/coloors.dart';
 
 class StatusDropdownMenu extends StatefulWidget {
   final Function(String) onStatusChanged;
@@ -118,7 +119,7 @@ class _StatusDropdownMenuState extends State<StatusDropdownMenu> {
           decoration: BoxDecoration(
             color: const Color(0xFF303030),
             borderRadius: BorderRadius.circular(35),
-            border: Border.all(color: const Color(0x5B999999)),
+            border: Border.all(color: AppColors.yellowHead,width: 0.7),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
