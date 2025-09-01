@@ -100,8 +100,8 @@ class InfoRow extends StatelessWidget {
                     ),
                     InfoCard(
                       key: cardKeys[2],
-                      title: "Khata Book",
-                      imagePath: "assets/images/book.png",
+                      title: "Khata\nBook",
+                      imagePath: "assets/images/khatabook.gif",
                       onTap: () async {
                         onCardTap(2);
                         await Navigator.push(
@@ -134,7 +134,7 @@ class InfoRow extends StatelessWidget {
                     InfoCard(
                       key: cardKeys[4],
                       title: "Cross Branding",
-                      imagePath: "assets/images/Handshake.png",
+                      imagePath: "assets/images/cross.gif",
                       onTap: () async {
                         onCardTap(4);
                         await Navigator.push(
