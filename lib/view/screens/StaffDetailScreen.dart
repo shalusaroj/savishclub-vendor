@@ -17,15 +17,20 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
 
   Map<DateTime, String> attendance = {};
 
-  /// ✅ Attendance color mapping
   Color _getAttendanceColor(DateTime date) {
     final today = DateTime.now();
     final normalizedDate = DateTime(date.year, date.month, date.day);
     final normalizedToday = DateTime(today.year, today.month, today.day);
 
-    // Agar manually mark kiya hai
+    // ✅ Check manually marked attendance
     String? status = attendance[normalizedDate];
     if (status != null) {
+      if (status.startsWith("Late")) {
+        return Colors.orangeAccent;
+      } else if (status.startsWith("Overtime")) {
+        return const Color(0xFF00247D);
+      }
+
       switch (status) {
         case "Present":
           return const Color(0xFF03B60C);
@@ -33,12 +38,10 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
           return const Color(0xFFEA0003);
         case "Half Day":
           return const Color(0xFFFFCC00);
-        case "Late":
-          return Colors.orangeAccent;
       }
     }
 
-    // Default Logic
+    // ✅ Default logic
     if (normalizedDate.isBefore(normalizedToday) ||
         normalizedDate.isAtSameMomentAs(normalizedToday)) {
       return const Color(0xFF03B60C); // Past aur Today = Green by default
@@ -47,13 +50,12 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
     return Colors.transparent; // Future = Blank
   }
 
-  /// ✅ Attendance mark karna
   void _markAttendance(DateTime date) async {
     final today = DateTime.now();
     final normalizedDate = DateTime(date.year, date.month, date.day);
     final normalizedToday = DateTime(today.year, today.month, today.day);
 
-    // Future dates pe attendance mark na ho
+    // ❌ Prevent marking attendance for future dates
     if (normalizedDate.isAfter(normalizedToday)) {
       return;
     }
@@ -98,10 +100,73 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
               onTap: () => Navigator.pop(context, "Half Day"),
             ),
             const SizedBox(height: 10),
+
+            /// 🔥 Late option with clock picker
             _attendanceOption(
               label: "Late",
               color: Colors.orangeAccent,
-              onTap: () => Navigator.pop(context, "Late"),
+              onTap: () async {
+                final pickedTime = await showTimePicker(
+                  context: context,
+                  initialTime: TimeOfDay.now(),
+                  builder: (context, child) {
+                    return Theme(
+                      data: ThemeData.dark().copyWith(
+                        colorScheme: const ColorScheme.dark(
+                          primary: Colors.orangeAccent,
+                          onSurface: Colors.white,
+                        ),
+                        dialogBackgroundColor: Colors.black,
+                      ),
+                      child: child!,
+                    );
+                  },
+                );
+
+                if (pickedTime != null) {
+                  Navigator.pop(
+                    context,
+                    "Late (${pickedTime.format(context)})",
+                  );
+                } else {
+                  Navigator.pop(context, "Late");
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+
+            /// 🔥 Overtime option with clock picker
+            _attendanceOption(
+              label: "Overtime",
+              color: const Color(0xFF00247D),
+              textColor: Colors.white,
+              onTap: () async {
+                final pickedTime = await showTimePicker(
+                  context: context,
+                  initialTime: const TimeOfDay(hour: 1, minute: 0), // default 1 hr OT
+                  builder: (context, child) {
+                    return Theme(
+                      data: ThemeData.dark().copyWith(
+                        colorScheme: const ColorScheme.dark(
+                          primary: Color(0xFF00247D),
+                          onSurface: Colors.white,
+                        ),
+                        dialogBackgroundColor: Colors.black,
+                      ),
+                      child: child!,
+                    );
+                  },
+                );
+
+                if (pickedTime != null) {
+                  Navigator.pop(
+                    context,
+                    "Overtime (${pickedTime.format(context)})",
+                  );
+                } else {
+                  Navigator.pop(context, "Overtime");
+                }
+              },
             ),
           ],
         ),
@@ -115,7 +180,6 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
     }
   }
 
-  /// ✅ Reusable option container
   Widget _attendanceOption({
     required String label,
     required Color color,
@@ -145,7 +209,6 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
     );
   }
 
-  /// ✅ Month helper
   String _monthName(int month) {
     const months = [
       "Jan", "Feb", "Mar", "Apr", "May", "Jun",

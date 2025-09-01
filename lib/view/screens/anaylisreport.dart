@@ -5,6 +5,7 @@ import '../../widgets/draft.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'SalesDetailsScreen.dart';
 import 'creativeimpact.dart';
+import 'employeeanaliys_report.dart';
 import 'engagementvisibility.dart';
 
 class AnaylisreportScreen extends StatefulWidget {
@@ -533,6 +534,167 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
                   labels: ['3/5', '4/5', '5/5', '2/5', '4/5', '1/5', '3/5'],
                 ),
               ),
+              SizedBox(height: 18,),
+
+
+              Text(
+                'Monthly Employee Work Analysis Report',
+                style: TextStyle(
+                  color: const Color(0xFFFEEB89) /* head */,
+                  fontSize: 16,
+                  fontFamily: 'Urbanist',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+
+              SizedBox(height: 10),
+
+          InkWell(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => EmployeeanaliysReport(), // 👈 apna screen class
+                ),
+              );
+            },
+            child: Container(
+              width: double.infinity,
+              decoration: ShapeDecoration(
+                color: const Color(0xFF303030), // background black
+                shape: RoundedRectangleBorder(
+                  side: BorderSide(
+                    width: 1,
+                    color: const Color(0x5BD4AD55), // stroke
+                  ),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // ✅ Heading
+                    Text(
+                      'Overall Attendance',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    SizedBox(height: 6),
+
+                    // ✅ Row -> Total Present + 70/78 + Gradient Button
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Total present',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          '70/78',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+
+                        // ✅ Gradient Button
+                        Container(
+                          width: 78,
+                          height: 23,
+                          alignment: Alignment.center,
+                          decoration: ShapeDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              colors: [
+                                const Color(0xFFB27B2B), // dark golden brown
+                                const Color(0xFFD4AF37), // gold
+                                const Color(0xFFB27B2B), // dark golden brown
+                              ],
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(30),
+                            ),
+                          ),
+                          child: Text(
+                            'View more',
+                            style: TextStyle(
+                              color: const Color(0xFF303030), // black
+                              fontSize: 10,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    SizedBox(height: 10),
+
+                    // ✅ Gradient Progress bar (Dynamic filled)
+                    Container(
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: Colors.white24, // empty background
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          double progress = 70 / 78; // 👈 yaha dynamic percentage
+                          return Stack(
+                            children: [
+                              Container(
+                                width: constraints.maxWidth * progress,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.centerLeft,
+                                    end: Alignment.centerRight,
+                                    colors: [
+                                      const Color(0xFFB27B2B),
+                                      const Color(0xFFD4AF37),
+                                      const Color(0xFFB27B2B),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+
+                    SizedBox(height: 10),
+
+                    Text(
+                      'Rate for the shop in August 2025',
+                      style: TextStyle(
+                        color: const Color(0xFF999999), // light-grey
+                        fontSize: 11,
+                        fontFamily: 'Urbanist',
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+
 
 
 

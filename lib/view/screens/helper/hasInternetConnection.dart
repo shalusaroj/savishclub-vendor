@@ -1,7 +1,22 @@
-import 'package:internet_connection_checker/internet_connection_checker.dart';
+import 'package:http/http.dart' as http;
 
 Future<bool> hasInternetConnection() async {
-  bool result = await InternetConnectionChecker().hasConnection;
-  print("✅ Internet available: $result");
-  return result;
+  final Uri apiUrl = Uri.parse('https://1.1.1.1');
+
+  try {
+    final response = await http.get(apiUrl);
+
+    print('➡️ API Request Status: ${response.statusCode}');
+
+    if (response.statusCode == 200) {
+      print("✅ Internet available: true");
+      return true;
+    } else {
+      print("❌ Internet available: false (Status Code: ${response.statusCode})");
+      return false;
+    }
+  } catch (e) {
+    print("❌ Internet available: false (Error: $e)");
+    return false;
+  }
 }
