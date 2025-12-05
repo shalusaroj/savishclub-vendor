@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:savishclub_vendor/view/screens/auth_screen/login_screen.dart';
-import 'package:savishclub_vendor/widgets/textfield.dart';
 import '../../widgets/coloors.dart';
 import '../../widgets/AppFontSizes.dart';
 import '../../widgets/AppFontWeights.dart';
@@ -9,11 +7,12 @@ import '../view/screens/auth_screen/sinup_screen.dart';
 import 'AuthRedirectText.dart';
 import 'custombutton.dart';
 import 'custompassword.dart';
+import 'package:savishclub_vendor/widgets/textfield.dart';
 
 class LoginFormFields extends StatefulWidget {
   final TextEditingController emailController;
   final TextEditingController passwordController;
-  final void Function(String email, String password) onLogin;
+  final VoidCallback onLogin;
 
   const LoginFormFields({
     super.key,
@@ -27,104 +26,8 @@ class LoginFormFields extends StatefulWidget {
 }
 
 class _LoginFormFieldsState extends State<LoginFormFields> {
-  bool _isLoading = false;
-  final FocusNode _emailFocusNode = FocusNode(); // Create a FocusNode
-  final FocusNode _PasswordFocusNode = FocusNode();
-
-  void _showGradientErrorDialog(BuildContext context, String message) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  AppColors.charcoal,
-                  AppColors.charcoalDark,
-                ],
-              ),
-            ),
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Error',
-                  style: TextStyle(
-                    color: Colors.red,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'Urbanist',
-                  ),
-                ),
-                const SizedBox(height: 15),
-                Text(
-                  message,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontFamily: 'Urbanist',
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 25),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.yellowHead,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    minimumSize: Size(100, 40),
-                  ),
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(
-                    'OK',
-                    style: TextStyle(
-                      color: AppColors.charcoalDark,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'Urbanist',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _handleLogin(BuildContext context) {
-    String email = widget.emailController.text.trim();
-    String password = widget.passwordController.text.trim();
-
-    if (email.isEmpty && password.isEmpty) {
-      _showGradientErrorDialog(
-        context,
-        'All fields required. Please enter email and password',
-      );
-      return;
-    } else if (email.isEmpty) {
-      _showGradientErrorDialog(
-        context,
-        'Please enter email',
-      );
-      return;
-    } else if (password.isEmpty) {
-      _showGradientErrorDialog(
-        context,
-        'Please enter password',
-      );
-      return;
-    }
-
-    widget.onLogin(email, password);
-  }
+  final FocusNode _emailFocusNode = FocusNode();
+  final FocusNode _passwordFocusNode = FocusNode();
 
   @override
   Widget build(BuildContext context) {
@@ -134,10 +37,7 @@ class _LoginFormFieldsState extends State<LoginFormFields> {
         padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 33),
         decoration: BoxDecoration(
           color: AppColors.charcoalDark,
-          border: Border.all(
-            color: AppColors.yellowHead,
-            width: 0.5,
-          ),
+          border: Border.all(color: AppColors.yellowHead, width: 0.5),
           borderRadius: BorderRadius.circular(23),
         ),
         child: Column(
@@ -164,20 +64,27 @@ class _LoginFormFieldsState extends State<LoginFormFields> {
             ),
             const SizedBox(height: 30),
 
+            // EMAIL
             CustomDarkTextField(
               controller: widget.emailController,
-              label: 'Username or email',
+              label: 'Email',
               keyboardType: TextInputType.emailAddress,
               obscureText: false,
-              focusNode: _emailFocusNode, // Assign the FocusNode
-
+              focusNode: _emailFocusNode,
+              validator: (value) {
+                if (value == null || value.isEmpty) return "Enter email";
+                return null;
+              },
             ),
+
             const SizedBox(height: 24),
 
+            // PASSWORD
             PasswordTextField(
               controller: widget.passwordController,
-              focusNode: _PasswordFocusNode, // Pass the FocusNode
+              focusNode: _passwordFocusNode,
             ),
+
             const SizedBox(height: 12),
 
             Align(
@@ -186,21 +93,17 @@ class _LoginFormFieldsState extends State<LoginFormFields> {
                 onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (context) => ForgotPasswordScreen(),
-                    ),
+                    MaterialPageRoute(builder: (_) => ForgotPasswordScreen()),
                   );
                 },
-                borderRadius: BorderRadius.circular(8), // Optional ripple radius
-                child: Padding(
-                  padding: const EdgeInsets.all(10.0), // 👈 Enlarged tappable area
+                child: const Padding(
+                  padding: EdgeInsets.all(10.0),
                   child: Text(
-                    'Forgot password',
+                    'Forgot password?',
                     style: TextStyle(
                       color: AppColors.yellowHead,
                       fontSize: AppFontSizes.small,
                       fontWeight: AppFontWeights.buttonBold,
-                      fontFamily: 'Urbanist',
                     ),
                   ),
                 ),
@@ -209,11 +112,12 @@ class _LoginFormFieldsState extends State<LoginFormFields> {
 
             const SizedBox(height: 90),
 
-            _isLoading
-                ? Center(child: CircularProgressIndicator(color: AppColors.yellowHead))
-                : GradientButton(
+            GradientButton(
               text: 'Login',
-              onTap: () => _handleLogin(context),
+              onTap: () {
+                print("🔥 LOGIN BUTTON PRESSED");
+                widget.onLogin();
+              },
             ),
 
             const SizedBox(height: 20),
@@ -226,9 +130,7 @@ class _LoginFormFieldsState extends State<LoginFormFields> {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (context) => SinupScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => SinupScreen()),
                 );
               },
             ),

@@ -108,26 +108,42 @@ class InfoCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 3),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: const TextStyle(
-                    color: Color(0xFF999999),
-                    fontSize: 10,
-                    fontFamily: 'Urbanist',
-                    fontWeight: FontWeight.w500,
-                  ),
+
+              // Modified section: subtitle and extraNote are now in a Row
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                child: Row(
+                  children: [
+                    if (subtitle != null)
+                      Flexible(
+                        child: Text(
+                          subtitle!,
+                          style: const TextStyle(
+                            color: Color(0xFF999999),
+                            fontSize: 10,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    if (subtitle != null && extraNote != null)
+                      const SizedBox(width: 8), // Spacer between the two if both exist
+                    if (extraNote != null)
+                      Flexible(
+                        child: Text(
+                          extraNote!,
+                          style:  TextStyle(
+                            color: AppColors.yellowHead,
+                            fontSize: 13,
+                            fontFamily: 'Urbanist',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              if (extraNote != null)
-                Text(
-                  extraNote!,
-                  style: const TextStyle(
-                    color: Color(0xFF545454),
-                    fontSize: 13,
-                    fontFamily: 'Urbanist',
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+              ),
+
               if (showExtra)
                 Padding(
                   padding: const EdgeInsets.only(left: 3.0,right: 3),

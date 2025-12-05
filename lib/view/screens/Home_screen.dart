@@ -164,6 +164,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
         'Expires': '0',
       });
 
+      print("API Response Body: ${response.body}");
+
       if (response.statusCode == 200) {
         var data = jsonDecode(response.body);
 
@@ -245,46 +247,49 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 45),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Hello!',
-                        style: TextStyle(
-                          color: Color(0xFFE7E7E7),
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          fontFamily: 'Urbanist',
+            Padding(
+              padding: const EdgeInsets.only(left: 8.0,right: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Hello!',
+                          style: TextStyle(
+                            color: Color(0xFFE7E7E7),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: 'Urbanist',
+                          ),
                         ),
-                      ),
-                      Text(
-                        getGreeting(),
-                        style: const TextStyle(
-                          color: Color(0xFFFEEB89),
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          fontFamily: 'Urbanist',
+                        Text(
+                          getGreeting(),
+                          style: const TextStyle(
+                            color: Color(0xFFFEEB89),
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'Urbanist',
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Ellipseappbar(
-                  icon: Icons.account_balance_wallet_outlined,
-                  iconColor: const Color(0xFFFEEB89),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => TransactionScreen()),
-                    );
-                  },
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Ellipseappbar(
+                    icon: Icons.account_balance_wallet_outlined,
+                    iconColor: const Color(0xFFFEEB89),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => TransactionScreen()),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
             HomeBanner(),
             SizedBox(height: 10,),
@@ -293,7 +298,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
           width: double.infinity,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: const Color(0xFF101010),
+            color: const Color(0xFF1F1F1F),
             borderRadius: BorderRadius.circular(30),
             border: const Border(
               top: BorderSide(

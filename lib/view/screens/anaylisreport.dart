@@ -165,76 +165,72 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
 
               Container(
                 width: double.infinity,
-                height: 100,
+                height: 110,
                 decoration: ShapeDecoration(
-                  color: const Color(0xFF303030),
+                  color:  Color(0xFF303030),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(12.0),
+                  padding:  EdgeInsets.all(12.0),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Total revenue',
-                              style: TextStyle(
-                                color: const Color(0xFFFEEB89),
-                                fontSize: 16,
-                                fontFamily: 'Urbanist',
-                                fontWeight: FontWeight.w600,
-                              ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Total revenue',
+                            style: TextStyle(
+                              color:  Color(0xFFFEEB89),
+                              fontSize: 16,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w600,
                             ),
-                            Text(
-                              'Rs 140000',
-                              style: TextStyle(
-                                color: const Color(0xFFFEEB89),
-                                fontSize: 30,
-                                fontFamily: 'Urbanist',
-                                fontWeight: FontWeight.w700,
-                              ),
+                          ),
+                          Text(
+                            'Rs 140000',
+                            style: TextStyle(
+                              color:  Color(0xFFFEEB89),
+                              fontSize: 25,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w700,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                       Container(
                         width: 1,
                         margin: const EdgeInsets.symmetric(horizontal: 12),
                         color: Color(0xFFB27B2B),
                       ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '+12% vs. Last Month',
-                              textAlign: TextAlign.end,
-                              style: TextStyle(
-                                color: const Color(0xFF999999),
-                                fontSize: 14,
-                                fontFamily: 'Urbanist',
-                                fontWeight: FontWeight.w500,
-                              ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '+12% vs. Last Month',
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              color: const Color(0xFF999999),
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
                             ),
-                            Text(
-                              '345 Orders, 50 New \nCustomers',
-                              textAlign: TextAlign.end,
-                              style: TextStyle(
-                                color: const Color(0xFF999999),
-                                fontSize: 14,
-                                fontFamily: 'Urbanist',
-                                fontWeight: FontWeight.w500,
-                              ),
+                          ),
+                          Text(
+                            '345 Orders, 50 New \nCustomers',
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              color: const Color(0xFF999999),
+                              fontSize: 14,
+                              fontFamily: 'Urbanist',
+                              fontWeight: FontWeight.w500,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -244,6 +240,7 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
               const SizedBox(height: 20),
 
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   GestureDetector(
                     onTap: () {
@@ -260,7 +257,6 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
                     ),
                   ),
 
-                  SizedBox(width: 12),
                   GestureDetector(
                     onTap: () {
                       Navigator.push(
@@ -279,6 +275,8 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
               ),
               SizedBox(height: 12),
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
                 children: [
                   GestureDetector(
                     onTap: () {
@@ -294,7 +292,7 @@ class _AnaylisreportScreenState extends State<AnaylisreportScreen> {
                       subtitle2: 'News & Offers Views : 1500',
                     ),
                   ),
-                  SizedBox(width: 12),
+
                   GestureDetector(
                     onTap: () {
                       Navigator.push(
@@ -1206,7 +1204,6 @@ Widget buildGradientCard({
       ),
     ),
     child: SizedBox(
-      height: 115,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1282,6 +1279,8 @@ Widget buildGradientCard({
               Icon(Icons.arrow_forward_ios_outlined, size: 12, color: Color(0xFF101010))
             ],
           ),
+          SizedBox(height: 6),
+
         ],
       ),
     ),
@@ -1295,7 +1294,6 @@ Widget buildBlackCard({
   required String subtitle2,
 }) {
   return Container(
-    width: 166,
     padding: const EdgeInsets.symmetric(horizontal: 8),
     decoration: ShapeDecoration(
       color: const Color(0xFF303030),
@@ -1305,7 +1303,6 @@ Widget buildBlackCard({
       ),
     ),
     child: SizedBox(
-      height: 115,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1381,6 +1378,8 @@ Widget buildBlackCard({
               Icon(Icons.arrow_forward_ios_outlined, size: 12, color: Color(0xFFB27B2B))
             ],
           ),
+          SizedBox(height: 6),
+
         ],
       ),
     ),

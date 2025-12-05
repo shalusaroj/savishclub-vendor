@@ -21,7 +21,7 @@ import 'view/screens/langauage_change/AppTranslations.dart'; // Import translati
 /// 🔹 Handle Background Notifications
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
-  print("Handling background message: ${message.messageId}");
+  print("📩 BACKGROUND MESSAGE RECEIVED: ${message.messageId}");
 }
 
 /// 🔹 Request Permissions for Notifications, Location, Storage, and Contacts
@@ -34,14 +34,16 @@ Future<void> requestPermissions() async {
   ].request();
 
   statuses.forEach((permission, status) {
-    print("$permission: $status");
+    print("Permission: $permission → Status: $status");
   });
 }
 
 /// 🔹 Handle Notification Click (Redirect to Specific Screen)
 void handleNotificationClick(RemoteMessage message, BuildContext context) {
+  print("👉 Notification clicked: ${message.data}");
   if (message.data.containsKey('screen')) {
     String screen = message.data['screen']; // Extract the screen name from notification data
+    print("🔀 Redirecting to screen: $screen");
 
     if (screen == 'orders') {
       Navigator.pushNamed(context, '/ordersScreen');
@@ -53,6 +55,8 @@ void handleNotificationClick(RemoteMessage message, BuildContext context) {
 
 /// 🔹 Initialize Firebase Messaging Listeners
 void initFirebaseMessaging() {
+  print("🚀 Initializing Firebase Messaging listeners...");
+
   FirebaseMessaging.onMessage.listen((RemoteMessage message) {
     if (message.notification != null) {
       print("Notification received: ${message.notification!.title}");
@@ -81,7 +85,9 @@ void initFirebaseMessaging() {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Firebase
+  print("🔥 Starting app...");
+  print("🔄 Initializing Firebase...");
+
   if (Firebase.apps.isEmpty) {
     await Firebase.initializeApp(
       options: FirebaseOptions(
@@ -91,6 +97,8 @@ void main() async {
         projectId: "savieshclubvendor",
       ),
     );
+    print("✅ Firebase Initialized Successfully!");
+
   }
 
   // Register Background Message Handler
@@ -102,12 +110,19 @@ void main() async {
   // Request Permissions at App Startup
   await requestPermissions();
 
+  try {
+    String? token = await FirebaseMessaging.instance.getToken();
+    print("🔥🔥 FCM TOKEN RECEIVED => $token");
+  } catch (e) {
+    print("❌ ERROR WHILE GETTING TOKEN => $e");
+  }
+
+
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AppProvider()),
         ChangeNotifierProvider(create: (_) => LanguageViewModel()..loadSavedLanguage()),
-        ChangeNotifierProvider(create: (_) => LoginProvider()),
         ChangeNotifierProvider(create: (_) => OtpProvider()),
         ChangeNotifierProvider(create: (_) => ForgotPasswordProvider()),
         ChangeNotifierProvider(create: (_) => PasswordResetProvider()),

@@ -30,8 +30,8 @@ class VerificationBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(7),
         onTap: onTap,
         child: Container(
-          height: 60,
-          margin: const EdgeInsets.symmetric(vertical: 6),
+          height: 73,
+          margin:  EdgeInsets.symmetric(vertical: 6),
           decoration: ShapeDecoration(
             gradient: const LinearGradient(
               begin: Alignment(0.50, -1.64),

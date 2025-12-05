@@ -24,11 +24,15 @@ class _AddstaffscreenState extends State<Addstaffscreen> {
   final TextEditingController _phoneController = TextEditingController();
 
   String? selectedRole;
+  // Map to track the checked state of dynamic access items
+  Map<String, bool> selectedAccess = {};
 
-  bool showPassword = false; // 👁 toggle password
+  // State variable for custom validation error message for the access checklist
+  String? accessErrorText;
+
+  bool showPassword = false; // toggle password visibility
   bool showPasswordField = false; // password field visible or not
 
-  // ✅ role details map
   final Map<String, Map<String, dynamic>> roleDetails = {
     "Shop Manager": {
       "description":
@@ -77,13 +81,13 @@ class _AddstaffscreenState extends State<Addstaffscreen> {
     },
   };
 
-  // ✅ simple email regex check
+  // Simple email regex check
   bool isValidEmail(String email) {
     final regex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
     return regex.hasMatch(email);
   }
 
-  // ✅ generate random 6+ digit password
+  // Generate random 6+ digit password
   String generatePassword() {
     final random = Random();
     int length = 8; // at least 6, here we make it 8 digits
@@ -92,6 +96,23 @@ class _AddstaffscreenState extends State<Addstaffscreen> {
       password += random.nextInt(10).toString(); // only digits 0-9
     }
     return password;
+  }
+
+  // Custom validator for the access checklist (to ensure at least one is selected)
+  String? validateAccessChecklist() {
+    if (selectedRole == null) {
+      // Role dropdown validation handles this
+      return null;
+    }
+
+    // Check if any access item is true
+    bool isAnyChecked = selectedAccess.containsValue(true);
+
+    // Only validate if the role has access items defined
+    if (!isAnyChecked && roleDetails[selectedRole]!["access"].isNotEmpty) {
+      return "Please select at least one access permission for the staff.";
+    }
+    return null;
   }
 
   @override
@@ -124,12 +145,23 @@ class _AddstaffscreenState extends State<Addstaffscreen> {
         padding: const EdgeInsets.all(16.0),
         child: InkWell(
           onTap: () {
-            if (_formKey.currentState!.validate()) {
-              // ✅ form valid hai toh agle screen pe navigate karo
+            // 1. Validate FormFields (Name, Email, Phone, Role)
+            final isFormValid = _formKey.currentState!.validate();
+
+            // 2. Validate custom checklist
+            final customValidationError = validateAccessChecklist();
+
+            // 3. Update error state for checklist display
+            setState(() {
+              accessErrorText = customValidationError;
+            });
+
+            // 4. Check all validations before proceeding
+            if (isFormValid && customValidationError == null) {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const TeammanagementList(), // 👈 yaha apni next screen lagao
+                  builder: (context) =>  TeammanagementList(),
                 ),
               );
             }
@@ -360,6 +392,17 @@ class _AddstaffscreenState extends State<Addstaffscreen> {
                   onChanged: (value) {
                     setState(() {
                       selectedRole = value;
+                      // Initialize selectedAccess map when role changes
+                      selectedAccess = {};
+                      if (selectedRole != null && roleDetails.containsKey(selectedRole)) {
+                        List<String> accessItems = roleDetails[selectedRole]!["access"] as List<String>;
+                        for (var item in accessItems) {
+                          // Initialize all access items to false
+                          selectedAccess[item] = false;
+                        }
+                      }
+                      // Clear previous checklist error on role change
+                      accessErrorText = null;
                     });
                   },
                   validator: (value) =>
@@ -400,31 +443,48 @@ class _AddstaffscreenState extends State<Addstaffscreen> {
                             (index) {
                           String accessItem =
                           roleDetails[selectedRole]!["access"][index];
-                          return StatefulBuilder(
-                            builder: (context, setState) {
-                              bool isChecked = false;
-                              return CheckboxListTile(
-                                value: isChecked,
-                                activeColor: const Color(0xFFFEEB89),
-                                checkColor: Colors.black,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  accessItem,
-                                  style: const TextStyle(
-                                      color: Colors.white70, fontSize: 14),
-                                ),
-                                controlAffinity:
-                                ListTileControlAffinity.leading,
-                                onChanged: (val) {
-                                  setState(() {
-                                    isChecked = val ?? false;
-                                  });
-                                },
-                              );
+
+                          // Use the state map to manage the checked status
+                          return CheckboxListTile(
+                            value: selectedAccess[accessItem] ?? false,
+                            activeColor: const Color(0xFFFEEB89),
+                            checkColor: Colors.black,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              accessItem,
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 14),
+                            ),
+                            controlAffinity:
+                            ListTileControlAffinity.leading,
+                            onChanged: (val) {
+                              setState(() {
+                                // Update the state map value
+                                selectedAccess[accessItem] = val ?? false;
+
+                                // Optional: Clear error immediately if user selects one
+                                if (val == true && accessErrorText != null) {
+                                  accessErrorText = null;
+                                }
+                              });
                             },
                           );
                         },
                       ),
+
+                      // Display Custom Error Text Here
+                      if (accessErrorText != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8.0),
+                          child: Text(
+                            accessErrorText!,
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 12),
                     ],
                   ),
               ],

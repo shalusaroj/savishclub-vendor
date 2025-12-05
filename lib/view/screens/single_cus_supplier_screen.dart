@@ -294,7 +294,7 @@ class _SingleCusSupScreenState extends State<SingleCusSupScreen> with SingleTick
                   ),
                 ),
               ),
-              if (_isFetchingMore) const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()),
+              if (_isFetchingMore) const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(color: AppColors.yellowHead)),
             ],
           ),
         ),

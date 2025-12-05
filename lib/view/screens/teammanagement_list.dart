@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:savishclub_vendor/view/screens/AddStaffScreen.dart';
 import 'package:savishclub_vendor/view/screens/StaffDetailScreen.dart';
 import '../../widgets/backbutton.dart';
 
@@ -142,12 +143,12 @@ class _TeammanagementListState extends State<TeammanagementList> {
                                 width: 58,
                                 height: 58,
                                 decoration: ShapeDecoration(
-                                  image: const DecorationImage(
+                                  image:  DecorationImage(
                                     image: AssetImage("assets/images/travelportal.png"),
                                     fit: BoxFit.cover,
                                   ),
                                   shape: OvalBorder(
-                                    side: const BorderSide(
+                                    side:  BorderSide(
                                       width: 2,
                                       strokeAlign: BorderSide.strokeAlignOutside,
                                       color: Color(0xFFB27B2B),
@@ -157,7 +158,7 @@ class _TeammanagementListState extends State<TeammanagementList> {
                               ),
                             ),
 
-                            const SizedBox(width: 12),
+                             SizedBox(width: 12),
 
                             // Name, Email, Role
                             Expanded(
@@ -172,24 +173,24 @@ class _TeammanagementListState extends State<TeammanagementList> {
                                   children: [
                                     Text(
                                       staffList[index]["name"]!,
-                                      style: const TextStyle(
+                                      style:  TextStyle(
                                         color: Colors.white,
                                         fontSize: 16,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
+                                     SizedBox(height: 4),
                                     Text(
                                       staffList[index]["email"]!,
-                                      style: const TextStyle(
+                                      style:  TextStyle(
                                         color: Colors.white70,
                                         fontSize: 14,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
+                                     SizedBox(height: 2),
                                     Text(
                                       staffList[index]["role"]!,
-                                      style: const TextStyle(
+                                      style:  TextStyle(
                                         color: Color(0xFFFEEB89),
                                         fontSize: 13,
                                         fontWeight: FontWeight.w500,
@@ -203,9 +204,16 @@ class _TeammanagementListState extends State<TeammanagementList> {
                             // Edit Button
                             IconButton(
                               onPressed: () {
-                                // TODO: Navigate to Edit Staff Screen
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => Addstaffscreen(
+                                      // Pass the current staff data for editing
+                                    ),
+                                  ),
+                                );
                               },
-                              icon: const Icon(Icons.edit, color: Color(0xFFFEEB89)),
+                              icon:  Icon(Icons.edit, color: Color(0xFFFEEB89)),
                             ),
                           ],
                         ),
@@ -213,7 +221,7 @@ class _TeammanagementListState extends State<TeammanagementList> {
 
                       // Divider
                       if (index < staffList.length - 1)
-                        const Divider(thickness: 1, color: Color(0x5BA57100)),
+                         Divider(thickness: 1, color: Color(0x5BA57100)),
                     ],
                   ),
               ],

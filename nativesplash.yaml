@@ -3,9 +3,9 @@ flutter_native_splash:
   ios: true
   web: false
 
-  color: "#ffffff"
-  image: "assets/images/savieshlogo.png"
+  color: "#000000"
 
   android_12:
-    color: "#ffffff"
-    image: "assets/images/savieshlogo.png"
+    color: "#000000"
+    image: null
+    icon_background_color: "#000000"

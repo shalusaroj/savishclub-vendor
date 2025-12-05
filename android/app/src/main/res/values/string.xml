@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Yeh string resource aapka application name define karta hai. -->
+    <!-- Ab aap isse AndroidManifest.xml mein @string/app_name ke roop mein reference kar sakte hain. -->
+    <string name="app_name">Savishclub Vendor</string>
+</resources>

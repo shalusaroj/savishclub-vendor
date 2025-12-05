@@ -209,16 +209,6 @@ class _BillingScreenState extends State<BillingScreen> {
   }
 
 
-  void _onTipAmountChanged() {
-    double newTip = double.tryParse(_tipAmountController.text) ?? 0.00;
-    if (newTip != globalTipAmount) {
-      setState(() {
-        globalTipAmount = newTip;
-      });
-      _fetchBillSummary(); // Trigger bill recalculation
-    }
-  }
-
   Future<void> _placeOrder() async {
 
     if (!await hasInternetConnection()) {
@@ -522,8 +512,6 @@ class _BillingScreenState extends State<BillingScreen> {
     };
   }
 
-
-
   Future<void> _fetchBillSummary() async {
 
     if (!await hasInternetConnection()) {
@@ -770,7 +758,7 @@ class _BillingScreenState extends State<BillingScreen> {
       child: Scaffold(
         backgroundColor: Colors.black,
         body:  _isLoading
-            ? const Center(
+            ?  Center(
           child: CircularProgressIndicator(
             color: AppColors.yellowHead,
           ),
@@ -778,12 +766,12 @@ class _BillingScreenState extends State<BillingScreen> {
             :
         SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding:  EdgeInsets.all(16.0),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 40),
+                 SizedBox(height: 40),
                 Row(
                   children: [
                     const BackButtonWidget(),
@@ -799,13 +787,13 @@ class _BillingScreenState extends State<BillingScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 60),
+                 SizedBox(height: 60),
                 Container(
                   width: double.infinity,
                   decoration: ShapeDecoration(
-                    color: const Color(0xFF303030),
+                    color:  Color(0xFF303030),
                     shape: RoundedRectangleBorder(
-                      side: const BorderSide(
+                      side:  BorderSide(
                         width: 0.50,
                         color: Color(0x5BD4AD55),
                       ),
@@ -813,7 +801,7 @@ class _BillingScreenState extends State<BillingScreen> {
                     ),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 15, 8, 15),
+                    padding:  EdgeInsets.fromLTRB(8, 15, 8, 15),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,  // Make column wrap content height
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -821,7 +809,7 @@ class _BillingScreenState extends State<BillingScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
+                             Text(
                               'Product added',
                               style: TextStyle(
                                 color: Colors.white,
@@ -842,13 +830,13 @@ class _BillingScreenState extends State<BillingScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 15),
+                         SizedBox(height: 15),
 
-                        const Divider(color: Color(0xFFB27B2B), thickness: 0.4),
+                         Divider(color: Color(0xFFB27B2B), thickness: 0.4),
 
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: const [
+                          children:  [
                             SizedBox(
                               width: 88,
                               child: Text(

@@ -75,12 +75,19 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
           const SnackBar(content: Text('Vendor ID not found. Please log in again.')),
         );
       }
-      setState(() => isLoading = false);
+      setState(() {
+        isLoading = false;
+        isFetchingMore = false;
+      });
       return;
     }
 
     if (page == 1) {
-      setState(() => isLoading = true);
+      setState(() {
+        isLoading = true;
+        queries = []; // Clear list on first page fetch
+        error = null;
+      });
     } else {
       setState(() => isFetchingMore = true);
     }
@@ -109,7 +116,7 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data["status"] == "success") {
-          List<dynamic> newQueries = data["queries"];
+          List<dynamic> newQueries = data["queries"] ?? [];
           setState(() {
             queries.addAll(newQueries);
             hasMore = newQueries.length == limit;
@@ -118,16 +125,20 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
             page++;
           });
         } else {
-          throw Exception("Failed to fetch queries");
+          throw Exception("Failed to fetch queries: ${data["message"] ?? 'Unknown error'}");
         }
       } else {
-        throw Exception("Error: ${response.statusCode}");
+        throw Exception("HTTP Error: ${response.statusCode}");
       }
     } catch (e) {
       setState(() {
         error = e.toString();
         isLoading = false;
         isFetchingMore = false;
+        // Ensure queries is empty on error if it was the first page load
+        if (page == 1) {
+          queries = [];
+        }
       });
       print("❌ API Error: $e");
     }
@@ -135,15 +146,15 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
 
   @override
   Widget build(BuildContext context) {
-      return  WillPopScope(
-        onWillPop: () async {
-          // Navigate to Dashboard when device back button is pressed
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => DashBoardScreen()),
-          );
-          return false;
-        },
+    return  WillPopScope(
+      onWillPop: () async {
+        // Navigate to Dashboard when device back button is pressed
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => DashBoardScreen()),
+        );
+        return false;
+      },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: Padding(
@@ -180,8 +191,9 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
                 child: Center(
                   child: isLoading
                       ? const CircularProgressIndicator(color: Color(0xFFFEEB89))
-                      : error != null
-                      ? Text("Error: $error", style: const TextStyle(color: Colors.red))
+                  // Check if loading is finished AND the queries list is empty.
+                  // This ensures that the user-friendly UI is shown on both
+                  // 'no data' and 'fetch error' scenarios.
                       : queries.isEmpty
                       ? Column(
                     mainAxisSize: MainAxisSize.min,
@@ -195,9 +207,12 @@ class _LegalSupportQueriesScreenState extends State<LegalSupportListScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const Text(
-                        "No queries found yet.",
-                        style: TextStyle(
+                      Text(
+                        // Provide a user-friendly message based on the error state
+                        error != null
+                            ? "Failed to load queries. Please try again."
+                            : "No queries found yet.",
+                        style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                           color:Color(0xFFFEEB89),

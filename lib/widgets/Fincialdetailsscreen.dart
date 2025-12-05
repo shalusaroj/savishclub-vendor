@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import '../../widgets/backbutton.dart';
 import 'package:fl_chart/fl_chart.dart';
 
+// Assuming these are local files, keep the imports as they are.
+import '../../widgets/backbutton.dart';
 import '../../widgets/filetr.dart';
 
 class Fincialdetailsscreen extends StatefulWidget {
@@ -12,6 +13,7 @@ class Fincialdetailsscreen extends StatefulWidget {
 }
 
 class _FincialdetailsscreenState extends State<Fincialdetailsscreen> {
+  // isLoading is kept but not used in this snippet
   bool isLoading = true;
 
   final List<int> usersData = [10, 5, 8, 8, 15, 12, 14];
@@ -116,6 +118,9 @@ class _FincialdetailsscreenState extends State<Fincialdetailsscreen> {
 
   @override
   Widget build(BuildContext context) {
+    // You should use the selected export option here to filter data if needed,
+    // but for this example, the data remains constant.
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: SingleChildScrollView(
@@ -127,7 +132,7 @@ class _FincialdetailsscreenState extends State<Fincialdetailsscreen> {
               const SizedBox(height: 60),
               Row(
                 children: [
-                  BackButtonWidget(),
+                  const BackButtonWidget(),
                   const SizedBox(width: 40),
 
                   const Text(
@@ -145,6 +150,7 @@ class _FincialdetailsscreenState extends State<Fincialdetailsscreen> {
               const SizedBox(height: 70),
 
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   buildGradientCard(
                     title: 'Inventory status',
@@ -152,7 +158,6 @@ class _FincialdetailsscreenState extends State<Fincialdetailsscreen> {
                     subtitle1: '220',
                   ),
 
-                  SizedBox(width: 12),
                   buildBlackCard(
                     title: 'Pending payment',
                     isUp: false,
@@ -198,8 +203,9 @@ class _FincialdetailsscreenState extends State<Fincialdetailsscreen> {
                 ),
                 child: _ChartView(
                   greenData: usersData,
-                  redData: brandingData,
+                  redData: brandingData, // This is passed correctly as redData
                   labels: labels,
+                  selectedOption: _selectedExportOption, // Pass the selected option
                 ),
               ),
 
@@ -215,20 +221,22 @@ class _FincialdetailsscreenState extends State<Fincialdetailsscreen> {
 
 
 class _ChartView extends StatelessWidget {
-  final List<int> greenData; // green values
-  final List<int> redData; // red values
+  final List<int> greenData; // Recovery values
+  final List<int> redData; // Landings values (previously referred to as brandingData)
   final List<String> labels;
+  final String selectedOption;
 
   const _ChartView({
     required this.greenData,
     required this.redData,
     required this.labels,
+    required this.selectedOption,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    // Adjust green so it's always taller
+  // Calculate chart metrics once
+  ({List<double> adjustedGreen, int maxValue, double chartMaxY}) _calculateChartMetrics() {
     List<double> adjustedGreen = List.generate(greenData.length, (i) {
+      // Ensure green bar is slightly taller if less than or equal to red bar for visual separation
       if (greenData[i] <= redData[i]) {
         return redData[i].toDouble() + 2;
       }
@@ -240,19 +248,37 @@ class _ChartView extends StatelessWidget {
       ...redData.map((e) => e.toDouble())
     ].reduce((a, b) => a > b ? a : b).toInt();
 
+    // Calculate the maximum Y value for the chart's scale, giving some padding (10)
+    final double chartMaxY = (maxValue + 10).toDouble();
+
+    return (adjustedGreen: adjustedGreen, maxValue: maxValue, chartMaxY: chartMaxY);
+  }
+
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = _calculateChartMetrics();
+    final adjustedGreen = metrics.adjustedGreen;
+    final chartMaxY = metrics.chartMaxY;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 25),
+        const SizedBox(height: 15),
 
+        // Legend and Selected Option
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Spacer(), // ye right side push karega
+              // Use selected option here to indicate range
+              Text(
+                'Data for $selectedOption',
+                style: const TextStyle(color: Color(0xFFB27B2B), fontSize: 14, fontWeight: FontWeight.w600),
+              ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Row(
                     mainAxisSize: MainAxisSize.min,
@@ -283,98 +309,107 @@ class _ChartView extends StatelessWidget {
           ),
         ),
 
-        // Chart
+        // Values Row (Non-overflowing alternative to displaying values inside bars)
+        Padding(
+          padding:  const EdgeInsets.only(left: 16, right: 16, bottom: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: List.generate(greenData.length, (i) {
+              // FIX: Use redData parameter instead of undefined brandingData.
+              // FIX: Explicitly cast the entire calculation result to int to resolve the 'double' to 'int' assignment error.
+              final int total = (greenData[i] + redData[i]) * 100;
+
+              return SizedBox(
+                width: 34, // Width of two stacked bars (17+17)
+                child: Text(
+                  '₹${total}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold),
+                ),
+              );
+            }),
+          ),
+        ),
+
+        // Chart Area
         SizedBox(
-          height: 200, // yaha apna desired height set karo
+          height: 150, // Reduced height for better fit with external values
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final barWidth = 17.0;
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: BarChart(
+              BarChartData(
+                alignment: BarChartAlignment.spaceAround,
+                maxY: chartMaxY,
+                titlesData: FlTitlesData(
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 28,
+                      getTitlesWidget: (value, meta) {
+                        int index = value.toInt();
+                        return Text(
+                          index >= 0 && index < labels.length ? labels[index] : '',
+                          style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        );
+                      },
+                    ),
+                  ),
+                  leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                ),
+                gridData: FlGridData(show: false),
+                borderData: FlBorderData(show: false),
 
-                return Stack(
-                  children: [
-                    BarChart(
-                      BarChartData(
-                        alignment: BarChartAlignment.spaceAround,
-                        maxY: maxValue + 10,
-                        titlesData: FlTitlesData(
-                          bottomTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              reservedSize: 28,
-                              getTitlesWidget: (value, meta) {
-                                int index = value.toInt();
-                                return Text(
-                                  index >= 0 && index < labels.length ? labels[index] : '',
-                                  style: const TextStyle(color: Colors.white70, fontSize: 11),
-                                );
-                              },
-                            ),
+                // Use BarTouchData to show values on interaction (tap/hover)
+                barTouchData: BarTouchData(
+                  enabled: true,
+                  touchTooltipData: BarTouchTooltipData(
+                    tooltipBgColor: const Color(0xFFB27B2B).withOpacity(0.9),
+                    getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                      // Display the actual value for the rod when touched (scaled * 100)
+                      // The rod.toY value is already a double, but converting to int here is fine since data is int-based.
+                      final value = rod.toY.toInt() * 100;
+                      String rodLabel = rodIndex == 0 ? 'Recovery' : 'Landings';
+
+                      return BarTooltipItem(
+                        '${labels[groupIndex]} - ${rodLabel}\n',
+                        const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 10),
+                        children: [
+                          TextSpan(
+                            text: '₹${value}',
+                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                           ),
-                          leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                          topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                          rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        ),
-                        gridData: FlGridData(show: false),
-                        borderData: FlBorderData(show: false),
-                        barGroups: List.generate(greenData.length, (i) {
-                          return BarChartGroupData(
-                            x: i,
-                            barsSpace: 0,
-                            barRods: [
-                              BarChartRodData(
-                                toY: adjustedGreen[i],
-                                width: barWidth,
-                                color: const Color(0xFF0B8A06),
-                                borderRadius: BorderRadius.zero,
-                              ),
-                              BarChartRodData(
-                                toY: redData[i].toDouble(),
-                                width: barWidth,
-                                color: const Color(0xFFC32A0B),
-                                borderRadius: BorderRadius.zero,
-                              ),
-                            ],
-                          );
-                        }),
-                        barTouchData: BarTouchData(enabled: false),
-                      ),
-                    ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
 
-                    // Amount text inside bars
-                    Positioned.fill(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: List.generate(greenData.length, (i) {
-                          final greenY = adjustedGreen[i];
-                          final redY = redData[i].toDouble();
-
-                          return Row(
-                            children: [
-                              _barValue(
-                                value: greenY,
-                                maxValue: maxValue,
-                                barWidth: barWidth,
-                                constraints: constraints,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 0),
-                              _barValue(
-                                value: redY,
-                                maxValue: maxValue,
-                                barWidth: barWidth,
-                                constraints: constraints,
-                                color: Colors.white,
-                              ),
-                            ],
-                          );
-                        }),
+                barGroups: List.generate(greenData.length, (i) {
+                  const barWidth = 17.0;
+                  return BarChartGroupData(
+                    x: i,
+                    barsSpace: 0,
+                    barRods: [
+                      // Recovery (Green) Rod
+                      BarChartRodData(
+                        toY: adjustedGreen[i],
+                        width: barWidth,
+                        color: const Color(0xFF0B8A06),
+                        borderRadius: BorderRadius.zero,
                       ),
-                    ),
-                  ],
-                );
-              },
+                      // Landings (Red) Rod
+                      BarChartRodData(
+                        toY: redData[i].toDouble(),
+                        width: barWidth,
+                        color: const Color(0xFFC32A0B),
+                        borderRadius: BorderRadius.zero,
+                      ),
+                    ],
+                  );
+                }),
+              ),
             ),
           ),
         ),
@@ -393,46 +428,13 @@ class _ChartView extends StatelessWidget {
     );
   }
 
-  Widget _barValue({
-    required double value,
-    required int maxValue,
-    required double barWidth,
-    required BoxConstraints constraints,
-    required Color color,
-  }) {
-    double barHeight = (value / (maxValue + 5)) * constraints.maxHeight;
-
-    return SizedBox(
-      width: barWidth,
-      height: constraints.maxHeight,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Container(
-          height: barHeight,
-          width: barWidth,
-          alignment: Alignment.center,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: '₹${value.toInt() * 100}'.split('').map((char) {
-              return Text(
-                char,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-      ),
-    );
-  }
+// The problematic _barValue function has been removed.
 }
 
 
+// --- Utility Widgets (Unchanged) ---
 
-  class GradientDotPainter extends FlDotPainter {
+class GradientDotPainter extends FlDotPainter {
   const GradientDotPainter();
 
   @override
@@ -691,5 +693,3 @@ Widget buildBlackCard({
     ),
   );
 }
-
-

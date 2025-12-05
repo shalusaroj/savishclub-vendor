@@ -126,16 +126,23 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
             currentPage = page;
           });
         } else {
+          // Failure status from API, treat as an error/no data
           throw Exception("Failed to fetch queries");
         }
       } else {
+        // HTTP error, treat as an error/no data
         throw Exception("Error: ${response.statusCode}");
       }
     } catch (e) {
+      // Catch network or parsing errors
       setState(() {
         error = e.toString();
         isLoading = false;
         isLoadingMore = false;
+        // Ensure queries is empty on error if it wasn't already cleared at the start
+        if (page == 1) {
+          queries = [];
+        }
       });
     }
   }
@@ -196,14 +203,10 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
               const SizedBox(height: 16),
               Expanded(
                 child: isLoading
-                    ?  Center(child: CircularProgressIndicator(color: Color(0xFFFEEB89),))
-                    : error != null
-                    ? Center(
-                  child: Text(
-                    "Error: $error",
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                )
+                    ? Center(child: CircularProgressIndicator(color: Color(0xFFFEEB89),))
+                // If loading is finished AND the queries list is empty,
+                // display the 'No queries found yet' UI, regardless of whether
+                // an error occurred (error != null) or simply no data was returned.
                     : queries.isEmpty
                     ? Center(
                   child: Column(
@@ -218,8 +221,11 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const Text(
-                        "No queries found yet.",
+                      Text(
+                        // Display a user-friendly message based on whether an error was registered.
+                        error != null
+                            ? "Failed to load queries. Please try again."
+                            : "No queries found yet.",
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -261,7 +267,7 @@ class _FinancialSupportScreenState extends State<FinancialSupportScreenList> {
                               BorderRadius.circular(10),
                             ),
                             child:
-                             CircularProgressIndicator(color: Color(0xFFFEEB89)),
+                            CircularProgressIndicator(color: Color(0xFFFEEB89)),
                           ),
                         ),
                     ],

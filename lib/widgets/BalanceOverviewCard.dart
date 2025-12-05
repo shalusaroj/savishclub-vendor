@@ -35,7 +35,7 @@ class BalanceOverviewCard extends StatelessWidget {
             FutureBuilder<List<double>>(
               future: balanceFuture,
               builder: (context, snapshot) {
-                if (!snapshot.hasData) return const CircularProgressIndicator();
+                if (!snapshot.hasData) return  CircularProgressIndicator(color: AppColors.yellowHead,);
                 double totalBalance = snapshot.data![0];
                 return Text(
                   totalBalance < 0 ? "You Will Get" : "You Will Give",
@@ -51,7 +51,7 @@ class BalanceOverviewCard extends StatelessWidget {
             FutureBuilder<List<double>>(
               future: balanceFuture,
               builder: (context, snapshot) {
-                if (!snapshot.hasData) return const CircularProgressIndicator();
+                if (!snapshot.hasData) return  CircularProgressIndicator(color: AppColors.yellowHead);
                 double totalBalance = snapshot.data![0];
                 return Text(
                   "₹${totalBalance.abs()}",

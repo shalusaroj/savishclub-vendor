@@ -78,12 +78,12 @@ class InfoCardSupport extends StatelessWidget {
               children: [
                 // Title aligned left
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                  padding:  EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
                       title.replaceAll(" ", "\n"),
-                      style: const TextStyle(
+                      style:  TextStyle(
                         color: Color(0xFFFEEB89),
                         fontSize: 14,
                         fontFamily: 'Urbanist',
@@ -95,33 +95,32 @@ class InfoCardSupport extends StatelessWidget {
                   ),
                 ),
 
-                Align(
-                  alignment: Alignment.bottomRight, // 👈 ab neeche chipkega
-                  child: ClipPath(
-                    clipper: BottomLeftQuarterClipper(), // 👈 bottom left ke liye naya clipper
-                    child: Container(
-                      width: 58,
-                      height: 65,
-                      decoration: const BoxDecoration(
-                        color: Color(0x5BD4AD55),
-                        border: Border(
-                          right: BorderSide(width: 0.4, color: Color(0xFFB27B2B)),
-                          top: BorderSide(width: 0.4, color: Color(0xFFB27B2B)), // 👈 bottom→top border
-                        ),
-                      ),
-                      child: Center(
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: Image.asset(
-                            imagePath,
-                            fit: BoxFit.contain,
-                          ),
-                        ),
+          Align(
+            alignment: Alignment.bottomRight,
+            child: ClipPath(
+              clipper: BottomLeftQuarterClipper(),
+              child: CustomPaint(
+                painter: GradientBorderPainter(),
+                child: Container(
+                  width: 50,
+                  height: 63,
+                  decoration: BoxDecoration(
+                    color: Color(0x5B57492A),
+                  ),
+                  child: Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: Image.asset(
+                        imagePath,
+                        fit: BoxFit.contain,
                       ),
                     ),
                   ),
                 ),
+              ),
+            ),
+          ),
 
               ],
             ),
@@ -157,6 +156,44 @@ class BottomLeftQuarterClipper extends CustomClipper<Path> {
   @override
   bool shouldReclip(CustomClipper<Path> oldClipper) => false;
 }
+
+class GradientBorderPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+
+    final gradient = LinearGradient(
+      begin: Alignment.bottomRight,
+      end: Alignment.topLeft,
+      colors: const [
+        Color(0xFFB27B2B),
+        Color(0xFFFFED8A),
+        Color(0xFFB27B2B),
+      ],
+      stops: const [0.0, 0.5, 1.0],
+    ).createShader(rect);
+
+    final paint = Paint()
+      ..shader = gradient
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8;
+
+    /// 🔥 Draw ONLY the curved arc (left side), no rectangle stroke
+    final path = Path()
+      ..moveTo(0, size.height) // bottom-left
+      ..arcToPoint(
+        Offset(size.width, 0),
+        radius: Radius.circular(size.width),
+        clockwise: true,
+      );
+
+    canvas.drawPath(path, paint); // ONLY this part gets gradient border
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 
 
 
