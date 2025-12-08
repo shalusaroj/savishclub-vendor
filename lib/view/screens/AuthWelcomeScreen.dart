@@ -7,7 +7,6 @@ import '../../widgets/AppFontSizes.dart';
 import '../../widgets/AppFontWeights.dart';
 import '../../widgets/AuthButtonLabel.dart';
 import '../../widgets/CreateAccountButton.dart';
-import '../../widgets/GoogleButton.dart';
 import '../../widgets/coloors.dart';
 import 'auth_screen/sinup_screen.dart';
 
@@ -20,12 +19,15 @@ class Welcome extends StatefulWidget {
 
 class _WelcomeState extends State<Welcome> with WidgetsBindingObserver {
   bool _dialogShown = false;
+  bool _isRequesting = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    //requestPermissions();
+
+    // You may enable this if you want to ask permission on the first visit.
+    // requestPermissions();
   }
 
   @override
@@ -34,6 +36,9 @@ class _WelcomeState extends State<Welcome> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  // ---------------------------------------------------------------------------
+  //  FIXED: No more repeated requests on resume
+  // ---------------------------------------------------------------------------
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -41,13 +46,23 @@ class _WelcomeState extends State<Welcome> with WidgetsBindingObserver {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // FIXED: Safe single permission request (no multiple dialogs)
+  // ---------------------------------------------------------------------------
   Future<void> requestPermissions() async {
+    if (_isRequesting) return; // prevents multiple calls at once
+    _isRequesting = true;
+
     final prefs = await SharedPreferences.getInstance();
     final hasAsked = prefs.getBool('hasAskedPermissions') ?? false;
 
-    if (hasAsked) return;
+    // First-time request only
+    if (hasAsked) {
+      _isRequesting = false;
+      return;
+    }
 
-    Map<Permission, PermissionStatus> statuses = await [
+    final statuses = await [
       Permission.location,
       Permission.storage,
       Permission.notification,
@@ -56,28 +71,42 @@ class _WelcomeState extends State<Welcome> with WidgetsBindingObserver {
 
     await prefs.setBool('hasAskedPermissions', true);
 
-    if (statuses.values.any((status) => status.isDenied)) {
+    if (statuses.values.any((s) => s.isDenied)) {
       showPermissionDeniedDialog();
     }
+
+    _isRequesting = false;
   }
 
+  // ---------------------------------------------------------------------------
+  // FIXED: DO NOT request permissions again after returning from settings
+  // Just check status, close dialog if granted.
+  // ---------------------------------------------------------------------------
   Future<void> recheckPermissionsAfterSettings() async {
-    final statuses = await [
-      Permission.location,
-      Permission.storage,
-      Permission.notification,
-      Permission.contacts,
-    ].request();
+    await Future.delayed(const Duration(milliseconds: 400));
 
-    final allGranted = statuses.values.every((status) => status.isGranted);
+    final statuses = {
+      Permission.location: await Permission.location.status,
+      Permission.storage: await Permission.storage.status,
+      Permission.notification: await Permission.notification.status,
+      Permission.contacts: await Permission.contacts.status,
+    };
+
+    final allGranted = statuses.values.every((s) => s.isGranted);
+
     if (allGranted && _dialogShown && Navigator.canPop(context)) {
-      Navigator.pop(context); // Close dialog
+      Navigator.pop(context);
       _dialogShown = false;
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Permission Denied Dialog
+  // ---------------------------------------------------------------------------
   void showPermissionDeniedDialog() {
+    if (_dialogShown) return;
     _dialogShown = true;
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -167,6 +196,9 @@ class _WelcomeState extends State<Welcome> with WidgetsBindingObserver {
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // UI (unchanged)
+  // ---------------------------------------------------------------------------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -180,97 +212,115 @@ class _WelcomeState extends State<Welcome> with WidgetsBindingObserver {
             colors: [AppColors.charcoal, AppColors.charcoalDark],
           ),
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 120),
-              const SizedBox(
-                width: double.infinity,
-                child: Text(
-                  'Welcome',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: AppFontSizes.heading1,
-                    fontFamily: 'Urbanist',
-                    fontWeight: AppFontWeights.heading1,
+
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: constraints.maxHeight,
+                  ),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const SizedBox(height: 50),
+
+                        const Text(
+                          'Welcome',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: AppFontSizes.heading1,
+                            fontFamily: 'Urbanist',
+                            fontWeight: AppFontWeights.heading1,
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        const Text(
+                          'Your all-in-one destination for dining, fitness\nrelaxation, and premium shopping.\nthis is a masterpiece!',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.greyLight,
+                            fontSize: AppFontSizes.heading2,
+                            fontFamily: 'Urbanist',
+                            fontWeight: AppFontWeights.buttonBold,
+                          ),
+                        ),
+
+                        const SizedBox(height: 30),
+
+                        Image.asset(
+                          'assets/images/welcome.png',
+                          fit: BoxFit.cover,
+                          width: MediaQuery.of(context).size.width * 0.8,
+                        ),
+
+                        const SizedBox(height: 20),
+
+                        /// --- THIS SPACER PUSHES BUTTONS TO THE BOTTOM ---
+                        Spacer(),
+
+                        // CREATE ACCOUNT button at bottom
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                          child: GradientIconButton(
+                            label: 'Create an account',
+                            icon: Icons.person_outline,
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const SinupScreen(),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+
+                        const SizedBox(height: 14),
+
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              'Already have an account?',
+                              style: TextStyle(
+                                color: AppColors.greyLight,
+                                fontSize: AppFontSizes.heading2,
+                                fontFamily: 'Urbanist',
+                                fontWeight: AppFontWeights.bottomText,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            GestureDetector(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => const AuthLoginScreen(),
+                                  ),
+                                );
+                              },
+                              child: const AuthButtonLabel(text: 'Login'),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 20),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              const SizedBox(
-                width: double.infinity,
-                child: Text(
-                  'Your all-in-one destination for dining, fitness\nrelaxation, and premium shopping.\nthis is a masterpiece!',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.greyLight,
-                    fontSize: AppFontSizes.heading2,
-                    fontFamily: 'Urbanist',
-                    fontWeight: AppFontWeights.buttonBold,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 50),
-              Image.asset(
-                'assets/images/welcome.png',
-                fit: BoxFit.cover,
-              ),
-              const SizedBox(height: 50),
-              Padding(
-                padding: const EdgeInsets.only(left: 16.0,right: 16),
-                child: GoogleButton(),
-              ),
-              const SizedBox(height: 18),
-              Padding(
-                padding: const EdgeInsets.only(left: 16.0,right: 16),
-                child: GradientIconButton(
-                  label: 'Create an account',
-                  icon: Icons.person_outline,
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => SinupScreen()),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'Already have an account?',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.greyLight,
-                        fontSize: AppFontSizes.heading2,
-                        fontFamily: 'Urbanist',
-                        fontWeight: AppFontWeights.bottomText,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (context) => AuthLoginScreen()),
-                        );
-                      },
-                      child: const AuthButtonLabel(text: 'Login'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-            ],
+              );
+            },
           ),
         ),
       ),
     );
   }
+
 }

@@ -1,22 +1,23 @@
-import 'package:http/http.dart' as http;
+import 'dart:io';
 
 Future<bool> hasInternetConnection() async {
-  final Uri apiUrl = Uri.parse('https://1.1.1.1');
-
   try {
-    final response = await http.get(apiUrl);
+    final result = await InternetAddress.lookup('google.com');
 
-    print('➡️ API Request Status: ${response.statusCode}');
-
-    if (response.statusCode == 200) {
+    if (result.isNotEmpty && result[0].rawAddress.isNotEmpty) {
       print("✅ Internet available: true");
       return true;
-    } else {
-      print("❌ Internet available: false (Status Code: ${response.statusCode})");
-      return false;
     }
+
+    print("❌ Internet NOT available: DNS lookup failed");
+    return false;
+
+  } on SocketException catch (e) {
+    print("❌ Internet NOT available (Socket Exception: $e)");
+    return false;
+
   } catch (e) {
-    print("❌ Internet available: false (Error: $e)");
+    print("❌ Internet NOT available (Error: $e)");
     return false;
   }
 }

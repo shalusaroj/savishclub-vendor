@@ -6,9 +6,12 @@ import 'coloors.dart';
 class PasswordTextField extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode? focusNode;
-  final String? errorText; // ✅ Shows red validation message
-  final String hintText; // e.g., "Enter new password"
-  final bool isRequired; // ✅ To show red asterisk
+
+  /// If parent want to override error, they can pass errorText
+  final String? errorText;
+
+  final String hintText;
+  final bool isRequired;
 
   const PasswordTextField({
     super.key,
@@ -16,7 +19,7 @@ class PasswordTextField extends StatefulWidget {
     this.focusNode,
     this.errorText,
     this.hintText = 'Enter your password',
-    this.isRequired = false, // ✅ Default false
+    this.isRequired = false,
   });
 
   @override
@@ -34,78 +37,84 @@ class _PasswordTextFieldState extends State<PasswordTextField> {
 
   @override
   Widget build(BuildContext context) {
-    final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
+    final manualError = widget.errorText;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          controller: widget.controller,
-          obscureText: _obscureText,
-          focusNode: widget.focusNode,
-          cursorColor: AppColors.yellowHead,
-          style: TextStyle(
-            fontSize: AppFontSizes.small,
-            color: AppColors.greyLight,
-            fontWeight: AppFontWeights.buttonBold,
-            fontFamily: 'Urbanist',
-          ),
-          decoration: InputDecoration(
-            label: RichText(
-              text: TextSpan(
-                text: widget.hintText,
-                style: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  fontFamily: 'Urbanist',
-                ),
-                children: widget.isRequired
-                    ? const [
-                  TextSpan(
-                    text: ' *',
-                    style: TextStyle(
-                      color: Colors.redAccent,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ]
-                    : [],
-              ),
-            ),
-            errorText: widget.errorText,
-            errorStyle: const TextStyle(
-              color: Colors.redAccent,
-              fontSize: 12,
+    return TextFormField(
+      controller: widget.controller,
+      focusNode: widget.focusNode,
+      obscureText: _obscureText,
+      cursorColor: AppColors.yellowHead,
+
+      // ⭐ FIXED VALIDATOR
+      validator: (value) {
+        if (value == null || value.isEmpty) {
+          return "Enter password";
+        }
+        // no error
+        return null;
+      },
+
+      style: TextStyle(
+        fontSize: AppFontSizes.small,
+        color: AppColors.greyLight,
+        fontWeight: AppFontWeights.buttonBold,
+        fontFamily: 'Urbanist',
+      ),
+
+      decoration: InputDecoration(
+        // LABEL WITH REQUIRED ASTERISK
+        label: RichText(
+          text: TextSpan(
+            text: widget.hintText,
+            style: const TextStyle(
+              color: Colors.white54,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
               fontFamily: 'Urbanist',
             ),
-            suffixIcon: IconButton(
-              icon: Icon(
-                _obscureText ? Icons.visibility_off : Icons.visibility,
-                color: AppColors.greyLight,
+            children: widget.isRequired
+                ? const [
+              TextSpan(
+                text: ' *',
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              onPressed: _toggleVisibility,
-            ),
-            enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(
-                color: hasError ? Colors.redAccent : AppColors.greyLight,
-              ),
-            ),
-            focusedBorder: UnderlineInputBorder(
-              borderSide: BorderSide(
-                color: hasError ? Colors.redAccent : AppColors.yellowHead,
-                width: 2,
-              ),
-            ),
-            errorBorder: const UnderlineInputBorder(
-              borderSide: BorderSide(color: Colors.redAccent),
-            ),
-            focusedErrorBorder: const UnderlineInputBorder(
-              borderSide: BorderSide(color: Colors.redAccent, width: 2),
-            ),
+            ]
+                : [],
           ),
         ),
-      ],
+
+        // ⭐ MANUAL ERROR + VALIDATOR ERROR BOTH SUPPORTED
+        errorText: manualError,
+        errorStyle: const TextStyle(
+          color: Colors.redAccent,
+          fontSize: 12,
+          fontFamily: 'Urbanist',
+        ),
+
+        suffixIcon: IconButton(
+          icon: Icon(
+            _obscureText ? Icons.visibility_off : Icons.visibility,
+            color: AppColors.greyLight,
+          ),
+          onPressed: _toggleVisibility,
+        ),
+
+        // Borders
+        enabledBorder: UnderlineInputBorder(
+          borderSide: BorderSide(
+            color: manualError != null ? Colors.redAccent : AppColors.greyLight,
+          ),
+        ),
+        focusedBorder: UnderlineInputBorder(
+          borderSide: BorderSide(
+            color: manualError != null ? Colors.redAccent : AppColors.yellowHead,
+            width: 2,
+          ),
+        ),
+      ),
     );
   }
 }

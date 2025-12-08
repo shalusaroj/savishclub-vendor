@@ -15,16 +15,18 @@ class AuthViewModel extends ChangeNotifier {
 
   // ------------------------- LOGIN API ----------------------------
   Future<void> login(BuildContext context) async {
-    if (!(formKey.currentState?.validate() ?? false)) {
-      print("❌ FORM VALIDATION FAILED");
-      return;
-    }
+    print("🔐 Login Started");
+
+    // ❗ IMPORTANT:
+    // Form validation AuthLoginScreen me hoti hai.
+    // ViewModel ko dobara validate nahi karna chahiye.
 
     _showLoading(context);
 
     String email = emailController.text.trim();
     String password = passwordController.text.trim();
 
+    // GET FCM TOKEN
     String? fcm;
     try {
       fcm = await FirebaseMessaging.instance.getToken();
@@ -36,7 +38,7 @@ class AuthViewModel extends ChangeNotifier {
     final reqBody = {
       "email": email,
       "password": password,
-      "device_id": fcm ?? "ABC"
+      "device_id": fcm ?? "ABC",
     };
 
     print("📤 REQUEST BODY => ${jsonEncode(reqBody)}");
@@ -48,6 +50,7 @@ class AuthViewModel extends ChangeNotifier {
         body: json.encode(reqBody),
       );
 
+      // Close loading dialog
       Navigator.pop(context);
 
       print("📥 RESPONSE => ${response.body}");
@@ -56,6 +59,7 @@ class AuthViewModel extends ChangeNotifier {
 
       if (data["status"] == "success") {
         SharedPreferences prefs = await SharedPreferences.getInstance();
+
         prefs.setString("vendor_id", data["vendor_id"].toString());
         prefs.setString("email", email);
         prefs.setString("password", password);
@@ -65,14 +69,14 @@ class AuthViewModel extends ChangeNotifier {
           context,
           MaterialPageRoute(builder: (_) => DashBoardScreen()),
         );
-
       } else {
-        _showError(context, data["message"]);
+        _showError(context, data["message"] ?? "Invalid credentials");
       }
+
     } catch (e) {
       Navigator.pop(context);
       print("❌ LOGIN ERROR => $e");
-      _showError(context, "Something went wrong");
+      _showError(context, "Something went wrong, please try again");
     }
   }
 

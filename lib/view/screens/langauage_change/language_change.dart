@@ -13,9 +13,9 @@ class LanguageChangeScreen extends StatelessWidget {
   IconData getLanguageIcon(String code) {
     switch (code) {
       case 'en':
-        return Icons.language;
+        return Icons.g_translate;
       case 'hi':
-        return Icons.translate;
+        return Icons.language;
       case 'fr':
         return Icons.flag;
       case 'es':
@@ -23,7 +23,7 @@ class LanguageChangeScreen extends StatelessWidget {
       case 'de':
         return Icons.public;
       default:
-        return Icons.g_translate;
+        return Icons.language;
     }
   }
 

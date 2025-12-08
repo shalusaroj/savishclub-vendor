@@ -13,10 +13,19 @@ class AuthLoginScreen extends StatefulWidget {
 }
 
 class _AuthLoginScreenState extends State<AuthLoginScreen> {
+  // ⭐ FIX: Local formKey (NO MORE GlobalKey duplication)
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
   @override
   void initState() {
     super.initState();
-    context.read<AuthViewModel>().loadCredentials();
+
+    // Load saved login credentials once
+    Future.microtask(() {
+      if (mounted) {
+        context.read<AuthViewModel>().loadCredentials();
+      }
+    });
   }
 
   @override
@@ -24,33 +33,50 @@ class _AuthLoginScreenState extends State<AuthLoginScreen> {
     final viewModel = context.watch<AuthViewModel>();
 
     return Scaffold(
-      resizeToAvoidBottomInset: false,
+      resizeToAvoidBottomInset: true,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: Image.asset('assets/images/Login.png', fit: BoxFit.cover),
+          // ⭐ FULL SCREEN BACKGROUND IMAGE FIX
+          SizedBox.expand(
+            child: Image.asset(
+              'assets/images/Login.png',
+              fit: BoxFit.cover,
+            ),
           ),
+
+          // ⭐ MAIN CONTENT
           SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 42),
+
               child: Form(
-                key: viewModel.formKey,                  // ✅ IMPORTANT
+                key: _formKey, // ⭐ FIX: Local form key used here
                 child: Column(
                   children: [
+                    // APP LOGO
                     Image.asset('assets/images/logo.png', width: 120),
                     const SizedBox(height: 20),
 
+                    // LOGIN HEADER + CARD
                     Stack(
                       clipBehavior: Clip.none,
                       children: [
                         LoginHeaderContainer(title: 'Login'),
+
                         LoginFormFields(
                           emailController: viewModel.emailController,
                           passwordController: viewModel.passwordController,
-                          onLogin: () => viewModel.login(context),
+
+                          onLogin: () {
+                            if (_formKey.currentState!.validate()) {
+                              viewModel.login(context);
+                            }
+                          },
                         ),
                       ],
                     ),
+
+                    const SizedBox(height: 40),
                   ],
                 ),
               ),
